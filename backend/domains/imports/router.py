@@ -61,7 +61,7 @@ async def upload_import(file: UploadFile = File(...), db: sqlite3.Connection = D
         raise HTTPException(409, "This file has already been uploaded") from exc
     import_id = cur.lastrowid
 
-    # Persist the file safely into the dedicated uploads/documents directory
+    # Persist the file safely into the dedicated upload/documents directory
     saved_path = save_uploaded_document(import_id, filename, content)
 
     db.executemany("""
@@ -83,7 +83,7 @@ async def upload_import(file: UploadFile = File(...), db: sqlite3.Connection = D
         "filename": filename,
         "status": "uploaded",
         "row_count": len(raw_rows),
-        "saved_path": f"uploads/documents/{saved_path.name}"
+        "saved_path": f"upload/documents/{saved_path.name}"
     }
 
 
@@ -94,8 +94,8 @@ def list_imports(db: sqlite3.Connection = Depends(get_db)):
 
 @router.get("/imports/storage/files")
 def get_stored_documents():
-    """List documents saved in the dedicated uploads directory."""
-    return {"directory": "uploads/documents", "files": list_uploaded_documents()}
+    """List documents saved in the dedicated upload/documents directory."""
+    return {"directory": "upload/documents", "files": list_uploaded_documents()}
 
 
 @router.get("/imports/{import_id}")
@@ -105,7 +105,7 @@ def get_import(import_id: int, db: sqlite3.Connection = Depends(get_db)):
 
 @router.get("/imports/{import_id}/file")
 def download_import_file(import_id: int, db: sqlite3.Connection = Depends(get_db)):
-    """Retrieve the physical uploaded document from the dedicated uploads directory."""
+    """Retrieve the physical uploaded document from the dedicated upload/documents directory."""
     imp = _get_import(db, import_id)
     filename = imp["filename"]
     path = get_uploaded_document_path(import_id, filename)

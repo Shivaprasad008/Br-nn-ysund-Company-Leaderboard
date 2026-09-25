@@ -60,5 +60,8 @@ Users/
 scratch/
 
 # Uploaded documents
+upload/documents/*
+!upload/documents/.gitkeep
 uploads/documents/*
 !uploads/documents/.gitkeep
+

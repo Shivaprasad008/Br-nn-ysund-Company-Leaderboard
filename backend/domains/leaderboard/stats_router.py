@@ -115,3 +115,39 @@ def get_quality_distribution(db: sqlite3.Connection = Depends(get_db)):
     dist["unfiled_companies"] = cur.fetchone()[0]
 
     return dist
+
+
+@router.get("/daily-activity")
+def get_daily_activity(db: sqlite3.Connection = Depends(get_db)):
+    """Provides daily activity telemetry for DailyAnalytics component."""
+    cur = db.cursor()
+    cur.execute("""
+        SELECT e.event_type, e.event_date, e.org_number, c.name as company_name
+        FROM company_events e
+        JOIN companies c ON c.org_number = e.org_number
+        ORDER BY e.event_date DESC, e.id DESC
+        LIMIT 10
+    """)
+    events = [dict(r) for r in cur.fetchall()]
+
+    cur.execute("SELECT COUNT(*) FROM financial_records WHERE extraction_status = 'uncertain'")
+    flags_count = cur.fetchone()[0]
+
+    cur.execute("SELECT COUNT(*) FROM ranking_history")
+    rank_changes = cur.fetchone()[0]
+
+    cur.execute("SELECT COUNT(*) FROM financial_records")
+    new_records = cur.fetchone()[0]
+
+    cur.execute("SELECT completed_at FROM pipeline_runs ORDER BY started_at DESC LIMIT 1")
+    run_row = cur.fetchone()
+    last_refresh = run_row[0] if run_row else None
+
+    return {
+        "items": events,
+        "today_rank_changes": rank_changes,
+        "today_new_records": new_records,
+        "today_flags": flags_count,
+        "last_refresh": last_refresh
+    }
+

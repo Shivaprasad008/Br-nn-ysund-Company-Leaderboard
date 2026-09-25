@@ -1,0 +1,7 @@
+# Ignore all user-uploaded files in documents/ while preserving directory structure
+documents/*
+!documents/.gitkeep
+
+# Temporary and partial uploads
+*.tmp
+*.part

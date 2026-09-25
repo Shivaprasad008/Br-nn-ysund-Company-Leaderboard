@@ -1,6 +1,6 @@
 # Norway Company Revenue Leaderboard 🇳🇴
 
-[![Tests](https://img.shields.io/badge/tests-28%20passed-10b981.svg)](#testing)
+[![Tests](https://img.shields.io/badge/tests-32%20passed-10b981.svg)](#testing)
 [![Python](https://img.shields.io/badge/Python-3.13-38bdf8.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-06b6d4.svg)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19.2-61dafb.svg)](https://react.dev)
@@ -30,32 +30,44 @@ Discover Norwegian commercial enterprises, search by company name or 9-digit org
 
 ```
 norway-financial-insights/
-├── backend/                  ← Dedicated FastAPI Backend & Data Pipeline
-│   ├── core/                 # Config, database connections, shared schemas
-│   ├── domains/              # Domain-Driven Architecture
-│   │   ├── auth/             # Authentication & user sessions
+├── backend/                  ← Dedicated FastAPI Backend & Micro-Services
+│   ├── core/                 # Shared infrastructure (database, config, logging)
+│   ├── domains/              # Clean Domain-Driven Architecture (SRP)
+│   │   ├── auth/             # Authentication (router.py, repository.py, schemas.py, security.py)
 │   │   ├── companies/        # Entity profiles, audit trails, and search
+│   │   │                     # (router.py, search_router.py, performance_router.py, service.py)
 │   │   ├── leaderboard/      # Revenue rankings, categories, platform stats
-│   │   ├── imports/          # Dataset processing, validation, recalculation
+│   │   │                     # (router.py, categories_router.py, stats_router.py, service.py)
+│   │   ├── imports/          # Dataset ingestion, validation, recalculation
+│   │   │   ├── parsers/      # Format parsers (csv_parser, json_parser, excel_parser, pdf_parser)
+│   │   │   ├── validator.py  # Strict row-level data quality checks
+│   │   │   ├── recalculator.py # Dense rank & growth recalculation
+│   │   │   ├── storage.py    # Path-sanitized persistent storage in upload/documents/
+│   │   │   └── router.py     # HTTP endpoints for file upload & inspection
 │   │   ├── analytics/        # AI advisory chat & daily activity analytics
-│   │   └── pipeline/         # Brønnøysundregistrene ingestion & normalization
+│   │   │   ├── ai_tools.py   # Grounded database query tools (anti-hallucination)
+│   │   │   ├── ai_engine.py  # Prompt generation & deterministic fallbacks
+│   │   │   ├── chat_router.py# AI chat & comparative endpoints
+│   │   │   └── router.py     # Analytics router mount
+│   │   └── pipeline/         # Ingestion submodules (fetch, parse, validate, rank)
 │   └── main.py               # Application entrypoint & middleware
 │
 ├── frontend/                 ← Dedicated React + Vite Client
 │   ├── src/
-│   │   ├── domains/          # Domain-Driven UI Components
-│   │   │   ├── leaderboard/  # Leaderboard tables, medals, sector grid, map
-│   │   │   ├── companies/    # Company modal drawer, sparklines, charts
-│   │   │   ├── imports/      # Dataset upload & validation workflow
-│   │   │   ├── analytics/    # AI assistant chat & daily metrics
-│   │   │   ├── auth/         # Authentication & user profile modals
+│   │   ├── core/             # HTTP client and authentication token management
+│   │   ├── domains/          # Domain-Driven UI Components & APIs
+│   │   │   ├── leaderboard/  # Leaderboard tables, medals, sector grid, map + api.js
+│   │   │   ├── companies/    # Company modal drawer, sparklines, charts + api.js
+│   │   │   ├── imports/      # Dataset upload & validation workflow + api.js
+│   │   │   ├── analytics/    # AI assistant chat & daily metrics + api.js
+│   │   │   ├── auth/         # Authentication & user profile modals + api.js
 │   │   │   └── layout/       # Navbar, hero, stats bar, ad slots, footer
-│   │   ├── api.js            # Central API client
+│   │   ├── api.js            # Central API client facade
 │   │   ├── App.jsx           # Main view orchestration
 │   │   └── index.css         # Outbid-inspired dark design system
 │   └── vite.config.js        # Vite config with @ path alias
 │
-├── uploads/                  ← Dedicated Uploaded Documents & Datasets Directory
+├── upload/                   ← Dedicated Uploaded Documents & Datasets Directory
 │   ├── documents/            # Stored user files (CSV, XLSX, PDF, JSON) [.gitignored]
 │   ├── samples/              # Reference test datasets for uploads
 │   └── README.md             # Security, path sanitization & storage policy

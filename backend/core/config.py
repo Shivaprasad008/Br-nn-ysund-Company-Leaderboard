@@ -10,12 +10,13 @@ load_dotenv()
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 BACKEND_DIR = PROJECT_ROOT / "backend"
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
-UPLOADS_DIR = PROJECT_ROOT / "uploads" / "documents"
-SAMPLES_DIR = PROJECT_ROOT / "uploads" / "samples"
+UPLOAD_DIR = PROJECT_ROOT / "upload" / "documents"
+UPLOADS_DIR = UPLOAD_DIR  # Backwards-compatible alias
+SAMPLES_DIR = PROJECT_ROOT / "upload" / "samples"
 CONFIG_DIR = PROJECT_ROOT / "config"
 
 # Ensure runtime directories exist
-UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
 
 # Environment settings

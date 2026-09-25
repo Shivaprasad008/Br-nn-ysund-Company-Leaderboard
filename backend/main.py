@@ -16,7 +16,7 @@ from backend.domains.leaderboard import (
     leaderboard_router, categories_router, stats_router
 )
 from backend.domains.companies import (
-    companies_router, search_router
+    companies_router, search_router, performance_router
 )
 from backend.domains.imports import router as imports_router
 from backend.domains.analytics import router as analytics_router
@@ -41,6 +41,7 @@ app.include_router(auth_router)
 app.include_router(leaderboard_router)
 app.include_router(categories_router)
 app.include_router(companies_router)
+app.include_router(performance_router)
 app.include_router(search_router)
 app.include_router(stats_router)
 app.include_router(imports_router)

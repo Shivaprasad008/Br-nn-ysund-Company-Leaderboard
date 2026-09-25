@@ -1,0 +1,77 @@
+{
+  "categories": [
+    {
+      "id": "software-it",
+      "name": "Software & IT Services",
+      "slug": "software-it",
+      "description": "Software development, IT consulting, cloud infrastructure, and digital information services.",
+      "nace_prefixes": ["58.2", "62", "63"],
+      "icon": "code",
+      "featured": true
+    },
+    {
+      "id": "consulting-professional",
+      "name": "Consulting & Professional Services",
+      "slug": "consulting-professional",
+      "description": "Management consulting, legal, accounting, engineering, and specialized technical services.",
+      "nace_prefixes": ["69", "70", "71", "74"],
+      "icon": "briefcase",
+      "featured": true
+    },
+    {
+      "id": "construction-real-estate",
+      "name": "Construction & Real Estate",
+      "slug": "construction-real-estate",
+      "description": "Building construction, civil engineering, specialized contracting, and real estate management.",
+      "nace_prefixes": ["41", "42", "43", "68"],
+      "icon": "building",
+      "featured": true
+    },
+    {
+      "id": "marketing-media",
+      "name": "Marketing & Media",
+      "slug": "marketing-media",
+      "description": "Advertising agencies, public relations, media production, publishing, and digital marketing.",
+      "nace_prefixes": ["73", "59", "60"],
+      "icon": "megaphone",
+      "featured": true
+    },
+    {
+      "id": "hospitality-restaurants",
+      "name": "Restaurants & Hospitality",
+      "slug": "hospitality-restaurants",
+      "description": "Hotels, restaurants, event catering, beverage serving, and lodging accommodations.",
+      "nace_prefixes": ["55", "56"],
+      "icon": "utensils",
+      "featured": true
+    },
+    {
+      "id": "retail-ecommerce",
+      "name": "Retail & E-commerce",
+      "slug": "retail-ecommerce",
+      "description": "Wholesale and retail trade, motor vehicle sales, and direct-to-consumer digital commerce.",
+      "nace_prefixes": ["45", "46", "47"],
+      "icon": "shopping-bag",
+      "featured": true
+    },
+    {
+      "id": "energy-industrial",
+      "name": "Energy & Industrial",
+      "slug": "energy-industrial",
+      "description": "Oil & gas extraction, electricity generation, industrial equipment, and advanced manufacturing.",
+      "nace_prefixes": ["06", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "35"],
+      "icon": "zap",
+      "featured": true
+    }
+  ],
+  "default_category": "software-it",
+  "fallback_category": {
+    "id": "other",
+    "name": "Other Services",
+    "slug": "other",
+    "description": "Other commercial activities and diverse industry sectors.",
+    "nace_prefixes": [],
+    "icon": "layers",
+    "featured": false
+  }
+}

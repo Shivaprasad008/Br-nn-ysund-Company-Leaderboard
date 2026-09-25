@@ -26,38 +26,43 @@ Discover Norwegian commercial enterprises, search by company name or 9-digit org
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ Domain-Separated Modular Architecture
 
 ```
-Brønnøysundregistrene Public APIs
-   ├── Enhetsregisteret (https://data.brreg.no/enhetsregisteret/api/)
-   └── Regnskapsregisteret (https://data.brreg.no/regnskapsregisteret/regnskap/)
-            ↓
-data_pipeline/
-   ├── fetch_companies.py    ← Paginated fetch by NACE & legal form
-   ├── fetch_financials.py   ← Annual accounts fetch with exponential retry
-   ├── parse_financials.py   ← Extracts sumDriftsinntekter, NGAAP rules
-   ├── normalize.py          ← Cleans org numbers, names, currencies
-   ├── validate.py           ← Quality classification (valid/uncertain/missing)
-   ├── classify.py           ← NACE code → sector mapping via config JSON
-   ├── rank.py               ← Dynamic ranking engine with dense ranks
-   └── pipeline.py           ← Orchestrator logging runs into pipeline_runs
-            ↓
-SQLite Database (WAL Mode + FTS5 Indexing)
-            ↓
-backend/ (FastAPI)
-   ├── GET /api/leaderboard
-   ├── GET /api/companies/{org_number}
-   ├── GET /api/categories
-   ├── GET /api/search?q=
-   ├── GET /api/stats/summary
-   └── GET /api/methodology
-            ↓
-frontend/ (React + Vite)
-   ├── Leaderboard View (Medals, filters, pagination)
-   ├── Company Modal Drawer (Multi-year finances & audit)
-   ├── Sector Grid Explorer (7 NACE categories)
-   └── Methodology & Data Quality View
+norway-financial-insights/
+├── backend/                  ← Dedicated FastAPI Backend & Data Pipeline
+│   ├── core/                 # Config, database connections, shared schemas
+│   ├── domains/              # Domain-Driven Architecture
+│   │   ├── auth/             # Authentication & user sessions
+│   │   ├── companies/        # Entity profiles, audit trails, and search
+│   │   ├── leaderboard/      # Revenue rankings, categories, platform stats
+│   │   ├── imports/          # Dataset processing, validation, recalculation
+│   │   ├── analytics/        # AI advisory chat & daily activity analytics
+│   │   └── pipeline/         # Brønnøysundregistrene ingestion & normalization
+│   └── main.py               # Application entrypoint & middleware
+│
+├── frontend/                 ← Dedicated React + Vite Client
+│   ├── src/
+│   │   ├── domains/          # Domain-Driven UI Components
+│   │   │   ├── leaderboard/  # Leaderboard tables, medals, sector grid, map
+│   │   │   ├── companies/    # Company modal drawer, sparklines, charts
+│   │   │   ├── imports/      # Dataset upload & validation workflow
+│   │   │   ├── analytics/    # AI assistant chat & daily metrics
+│   │   │   ├── auth/         # Authentication & user profile modals
+│   │   │   └── layout/       # Navbar, hero, stats bar, ad slots, footer
+│   │   ├── api.js            # Central API client
+│   │   ├── App.jsx           # Main view orchestration
+│   │   └── index.css         # Outbid-inspired dark design system
+│   └── vite.config.js        # Vite config with @ path alias
+│
+├── uploads/                  ← Dedicated Uploaded Documents & Datasets Directory
+│   ├── documents/            # Stored user files (CSV, XLSX, PDF, JSON) [.gitignored]
+│   ├── samples/              # Reference test datasets for uploads
+│   └── README.md             # Security, path sanitization & storage policy
+│
+├── config/                   ← Global category configuration
+├── docs/                     ← System design, methodology & quality reports
+└── tests/                    ← Automated pytest suite (32 unit & integration tests)
 ```
 
 ---

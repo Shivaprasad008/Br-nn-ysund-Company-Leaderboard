@@ -1,0 +1,6 @@
+org_number,company_name,financial_year,revenue,operating_profit,annual_result,currency,category_id,category_name
+923609016,EQUINOR ASA,2024,68500000000,18500000000,9200000000,USD,oil-energy,Energy & Natural Resources
+989795848,DNB BANK ASA,2024,78500000000,32000000000,24000000000,NOK,finance,Financial Services & Banking
+984851006,TELENOR ASA,2024,80000000000,14000000000,7500000000,NOK,telecom,Telecommunications & Networks
+917088915,NORDIC SEMICONDUCTOR ASA,2024,5400000000,650000000,420000000,NOK,tech-software,Technology & Software
+990498765,KONSULT NORGE AS,2024,245000000,38000000,29000000,NOK,consulting,Consulting & Professional Services

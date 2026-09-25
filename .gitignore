@@ -58,3 +58,7 @@ ehthumbs.db
 # Workspace artifacts
 Users/
 scratch/
+
+# Uploaded documents
+uploads/documents/*
+!uploads/documents/.gitkeep

@@ -1,5 +1,6 @@
 """
 FastAPI Main Application for Norway Company Revenue Leaderboard.
+Domain-driven architecture with clean modular separation.
 """
 from dotenv import load_dotenv
 load_dotenv()  # Load .env before anything else so OPENAI_API_KEY is available
@@ -8,8 +9,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import os
 
-from backend.routers import leaderboard, companies, categories, search, stats, imports, analytics, auth
-from data_pipeline.database import init_db, get_connection
+from backend.core.config import CORS_ORIGINS
+from backend.core.database import init_db, get_connection
+from backend.domains.auth import router as auth_router, init_auth_tables
+from backend.domains.leaderboard import (
+    leaderboard_router, categories_router, stats_router
+)
+from backend.domains.companies import (
+    companies_router, search_router
+)
+from backend.domains.imports import router as imports_router
+from backend.domains.analytics import router as analytics_router
 
 app = FastAPI(
     title="Norway Company Revenue Leaderboard API",
@@ -18,32 +28,23 @@ app = FastAPI(
 )
 
 # Enable CORS for frontend development and production
-origins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://localhost:5174",
-    "http://127.0.0.1:5174",
-    "http://localhost:3000",
-    "http://127.0.0.1:3000"
-]
-
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Register routers
-app.include_router(auth.router)
-app.include_router(leaderboard.router)
-app.include_router(companies.router)
-app.include_router(categories.router)
-app.include_router(search.router)
-app.include_router(stats.router)
-app.include_router(imports.router)
-app.include_router(analytics.router)
+# Register Domain Routers
+app.include_router(auth_router)
+app.include_router(leaderboard_router)
+app.include_router(categories_router)
+app.include_router(companies_router)
+app.include_router(search_router)
+app.include_router(stats_router)
+app.include_router(imports_router)
+app.include_router(analytics_router)
 
 
 @app.on_event("startup")
@@ -52,7 +53,7 @@ def startup_event():
     init_db()
     conn = get_connection()
     try:
-        auth.init_auth_tables(conn)
+        init_auth_tables(conn)
     finally:
         conn.close()
 

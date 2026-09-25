@@ -1,0 +1,24 @@
+[
+  {
+    "org_number": "923609016",
+    "company_name": "EQUINOR ASA",
+    "financial_year": 2024,
+    "revenue": 68500000000.0,
+    "operating_profit": 18500000000.0,
+    "annual_result": 9200000000.0,
+    "currency": "USD",
+    "category_id": "oil-energy",
+    "category_name": "Energy & Natural Resources"
+  },
+  {
+    "org_number": "989795848",
+    "company_name": "DNB BANK ASA",
+    "financial_year": 2024,
+    "revenue": 78500000000.0,
+    "operating_profit": 32000000000.0,
+    "annual_result": 24000000000.0,
+    "currency": "NOK",
+    "category_id": "finance",
+    "category_name": "Financial Services & Banking"
+  }
+]

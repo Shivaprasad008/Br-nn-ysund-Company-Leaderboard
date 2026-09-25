@@ -1,21 +1,16 @@
 import React, { useState, useEffect } from "react";
-import Navbar from "./components/Navbar";
-import StatsBar from "./components/StatsBar";
-import PerformanceFlow from "./components/PerformanceFlow";
-import AdSlot from "./components/AdSlot";
-import FeaturedCompanyCards from "./components/FeaturedCompanyCards";
-import LeaderboardRows from "./components/LeaderboardRows";
-import NorwayOverviewMap from "./components/NorwayOverviewMap";
-import CategoryGrid from "./components/CategoryGrid";
-import MethodologyView from "./components/MethodologyView";
-import CompanyModal from "./components/CompanyModal";
-import UploadPage from "./components/UploadPage";
-import AboutView from "./components/AboutView";
-import AIChat from "./components/AIChat";
-import DailyAnalytics from "./components/DailyAnalytics";
-import PerformanceGraph from "./components/PerformanceGraph";
-import AuthModal from "./components/AuthModal";
-import UserProfileModal from "./components/UserProfileModal";
+import { 
+  Navbar, StatsBar, AdSlot, AboutView, MethodologyView, AINodeIcon 
+} from "./domains/layout";
+import { 
+  LeaderboardRows, NorwayOverviewMap, CategoryGrid, FeaturedCompanyCards 
+} from "./domains/leaderboard";
+import { 
+  CompanyModal, PerformanceFlow, PerformanceGraph 
+} from "./domains/companies";
+import { UploadPage } from "./domains/imports";
+import { AIChat, DailyAnalytics } from "./domains/analytics";
+import { AuthModal, UserProfileModal } from "./domains/auth";
 import { 
   fetchLeaderboard, 
   fetchCategories, 
@@ -31,7 +26,6 @@ import {
   TrendingDown, Database, ArrowRight, Layers, Map, Activity, 
   BarChart3, ShieldCheck, ExternalLink, HelpCircle, Search
 } from "lucide-react";
-import { AINodeIcon } from "./components/Navbar";
 
 // ---------------------------------------------------------------------------
 // Theme hook (Zero layout shift: classes only toggle color variables)

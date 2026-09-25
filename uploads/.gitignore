@@ -1,0 +1,7 @@
+# Ignore all uploaded documents in this directory except .gitkeep
+documents/*
+!documents/.gitkeep
+
+# Ignore temporary uploads and extraction tempfiles
+*.tmp
+*.part

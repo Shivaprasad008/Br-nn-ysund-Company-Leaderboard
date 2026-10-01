@@ -1,93 +1,109 @@
 import React, { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { formatCurrency } from "@/api";
-import { MapPin, Building2, TrendingUp, TrendingDown, ArrowUpRight, X, ExternalLink, ShieldCheck } from "lucide-react";
+import { X, ArrowUpRight, TrendingUp, TrendingDown, MapPin } from "lucide-react";
 
 /**
- * Norway Overview Map — National Enterprise Map
- * Redesigned per Master Prompt v17 (Editorial Muted Terrain + Dynamic Screen Clustering + Floating Info Card)
+ * NorwayOverviewMap — Snap Map–inspired dark company map.
+ * - Dark satellite / CartoDB DarkMatter tiles
+ * - Glowing circular avatar "bitmoji-style" pins with company initials
+ * - Pulsing hot-zone rings for #1 company
+ * - Cluster badges with warm glow
+ * - Floating dark-glass card on tap
  */
+
+// Deterministic color palette (matches leaderboard identity system)
+const SNAP_PALETTE = [
+  "#FF6B6B", "#FF9F43", "#FECA57", "#48DBFB",
+  "#54A0FF", "#5F27CD", "#FF9FF3", "#1DD1A1",
+  "#C8D6E5", "#EE5A24", "#009432", "#0652DD",
+];
+
+function getAvatarColor(orgNumber) {
+  if (!orgNumber) return SNAP_PALETTE[0];
+  const digits = String(orgNumber).replace(/\D/g, "");
+  let hash = 0;
+  for (let i = 0; i < digits.length; i++) {
+    hash = (hash * 31 + digits.charCodeAt(i)) >>> 0;
+  }
+  return SNAP_PALETTE[hash % SNAP_PALETTE.length];
+}
+
+function getInitials(name) {
+  if (!name) return "?";
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
 export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersGroupRef = useRef(null);
-  const tileLayerRef = useRef(null);
 
   const [geocoded, setGeocoded] = useState([]);
   const [progress, setProgress] = useState(0);
   const [mapReady, setMapReady] = useState(false);
   const [selectedCompany, setSelectedCompany] = useState(null);
-  const [isDark, setIsDark] = useState(() =>
-    typeof document !== "undefined"
-      ? document.body.classList.contains("dark") || document.documentElement.classList.contains("dark")
-      : false
+
+  // Norwegian city coordinate table
+  const CITY_COORDS = {
+    stavanger:    { lat: 58.9700, lon: 5.7331 },
+    oslo:         { lat: 59.9139, lon: 10.7522 },
+    lysaker:      { lat: 59.9133, lon: 10.6406 },
+    baerum:       { lat: 59.8920, lon: 10.5253 },
+    "bærum":      { lat: 59.8920, lon: 10.5253 },
+    sandefjord:   { lat: 59.1312, lon: 10.2167 },
+    bergen:       { lat: 60.3913, lon: 5.3221 },
+    trondheim:    { lat: 63.4305, lon: 10.3951 },
+    kristiansand: { lat: 58.1599, lon: 8.0182 },
+    "tromsø":     { lat: 69.6492, lon: 18.9553 },
+    tromso:       { lat: 69.6492, lon: 18.9553 },
+    drammen:      { lat: 59.7441, lon: 10.2045 },
+    fredrikstad:  { lat: 59.2181, lon: 10.9298 },
+    kongsberg:    { lat: 59.6686, lon: 9.6502 },
+    alesund:      { lat: 62.4722, lon: 6.1495 },
+    "ålesund":    { lat: 62.4722, lon: 6.1495 },
+    haugesund:    { lat: 59.4138, lon: 5.2680 },
+    porsgrunn:    { lat: 59.1405, lon: 9.6561 },
+    skien:        { lat: 59.2096, lon: 9.6090 },
+    molde:        { lat: 62.7372, lon: 7.1607 },
+    bodo:         { lat: 67.2804, lon: 14.4049 },
+    "bodø":       { lat: 67.2804, lon: 14.4049 },
+    asker:        { lat: 59.8336, lon: 10.4378 },
+    fornebu:      { lat: 59.8967, lon: 10.6263 },
+  };
+
+  const itemsWithAddress = useMemo(
+    () => items.filter((i) => i.city || i.municipality || i.street_address),
+    [items]
   );
 
-  // Monitor theme changes to update tile layer smoothly
-  useEffect(() => {
-    const checkTheme = () => {
-      const dark = document.body.classList.contains("dark") || document.documentElement.classList.contains("dark");
-      setIsDark(dark);
-    };
-    const observer = new MutationObserver(checkTheme);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-
-  // Filter items with address info
-  const itemsWithAddress = useMemo(() => {
-    return items.filter((i) => i.city || i.municipality || i.street_address);
-  }, [items]);
-
-  // Geocode items with cache & rate limiting
+  // Geocode pass
   useEffect(() => {
     if (itemsWithAddress.length === 0) return;
     let cancelled = false;
-
-    // Fast static coordinate lookup for top Norwegian business hubs to avoid Nominatim delays
-    const CITY_COORDS = {
-      "stavanger": { lat: 58.9700, lon: 5.7331 },
-      "oslo": { lat: 59.9139, lon: 10.7522 },
-      "lysaker": { lat: 59.9133, lon: 10.6406 },
-      "baerum": { lat: 59.8920, lon: 10.5253 },
-      "bærum": { lat: 59.8920, lon: 10.5253 },
-      "sandefjord": { lat: 59.1312, lon: 10.2167 },
-      "bergen": { lat: 60.3913, lon: 5.3221 },
-      "trondheim": { lat: 63.4305, lon: 10.3951 },
-      "kristiansand": { lat: 58.1599, lon: 8.0182 },
-      "tromsø": { lat: 69.6492, lon: 18.9553 },
-      "tromso": { lat: 69.6492, lon: 18.9553 },
-      "drammen": { lat: 59.7441, lon: 10.2045 },
-      "fredrikstad": { lat: 59.2181, lon: 10.9298 },
-      "kongsberg": { lat: 59.6686, lon: 9.6502 },
-      "alesund": { lat: 62.4722, lon: 6.1495 },
-      "ålesund": { lat: 62.4722, lon: 6.1495 },
-      "haugesund": { lat: 59.4138, lon: 5.2680 },
-      "porsgrunn": { lat: 59.1405, lon: 9.6561 },
-      "skien": { lat: 59.2096, lon: 9.6090 },
-      "molde": { lat: 62.7372, lon: 7.1607 },
-      "bodo": { lat: 67.2804, lon: 14.4049 },
-      "bodø": { lat: 67.2804, lon: 14.4049 },
-      "asker": { lat: 59.8336, lon: 10.4378 },
-      "fornebu": { lat: 59.8967, lon: 10.6263 },
-    };
 
     async function geocodeAll() {
       const results = [];
       const toFetch = [];
 
-      // Pass 1: instant resolution via known Norwegian hubs
       itemsWithAddress.forEach((item, idx) => {
         const cityKey = (item.city || item.municipality || "").toLowerCase().trim();
         if (CITY_COORDS[cityKey]) {
-          // Add deterministic micro-jitter based on orgNumber to prevent exact duplicate coordinates
-          const hash = String(item.org_number || idx).split("").reduce((a, c) => a + c.charCodeAt(0), 0);
-          const jitterLat = ((hash % 17) - 8) * 0.0035;
-          const jitterLon = (((hash * 7) % 17) - 8) * 0.0055;
+          const hash = String(item.org_number || idx)
+            .split("")
+            .reduce((a, c) => a + c.charCodeAt(0), 0);
+          const jLat = ((hash % 17) - 8) * 0.0035;
+          const jLon = (((hash * 7) % 17) - 8) * 0.0055;
           results.push({
             ...item,
-            lat: CITY_COORDS[cityKey].lat + jitterLat,
-            lon: CITY_COORDS[cityKey].lon + jitterLon,
+            lat: CITY_COORDS[cityKey].lat + jLat,
+            lon: CITY_COORDS[cityKey].lon + jLon,
           });
         } else {
           toFetch.push(item);
@@ -95,16 +111,15 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
       });
 
       setGeocoded([...results]);
-      setProgress(Math.round(((results.length) / itemsWithAddress.length) * 100));
+      setProgress(Math.round((results.length / itemsWithAddress.length) * 100));
 
-      // Pass 2: fetch any remaining cities
       for (let i = 0; i < toFetch.length; i++) {
         if (cancelled) break;
         const item = toFetch[i];
-        const addressStr = [item.city || item.municipality, "Norway"].filter(Boolean).join(", ");
+        const addr = [item.city || item.municipality, "Norway"].filter(Boolean).join(", ");
         try {
           const res = await fetch(
-            `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addressStr)}&format=json&limit=1`,
+            `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addr)}&format=json&limit=1`,
             { headers: { "User-Agent": "NorwayCompanyIntelligence/1.0" } }
           );
           const data = await res.json();
@@ -115,12 +130,10 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
               lon: parseFloat(data[0].lon),
             });
           }
-        } catch (_) {
-          // Ignore network errors for single item
-        }
+        } catch (_) {}
         if (!cancelled) {
           setGeocoded([...results]);
-          setProgress(Math.round(((results.length) / itemsWithAddress.length) * 100));
+          setProgress(Math.round((results.length / itemsWithAddress.length) * 100));
         }
         await new Promise((r) => setTimeout(r, 400));
       }
@@ -130,7 +143,7 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
     return () => { cancelled = true; };
   }, [itemsWithAddress]);
 
-  // Init Leaflet map once
+  // Init Leaflet with Snap Map dark tiles
   useEffect(() => {
     if (!mapRef.current || mapInstanceRef.current) return;
     let cancelled = false;
@@ -145,22 +158,20 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
         zoom: 5,
         minZoom: 4,
         maxZoom: 17,
-        zoomControl: true,
+        zoomControl: false,
         scrollWheelZoom: true,
-        attributionControl: false, // We use a quiet, elegant custom badge
+        attributionControl: false,
       });
 
-      const tileUrl = isDark
-        ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-        : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}";
+      // Snap Map dark tile — CartoDB DarkMatter
+      L.tileLayer(
+        "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+        { maxZoom: 19, subdomains: "abcd" }
+      ).addTo(map);
 
-      const tileLayer = L.tileLayer(tileUrl, {
-        maxZoom: 18,
-      }).addTo(map);
+      // Custom zoom control — bottom right
+      L.control.zoom({ position: "bottomright" }).addTo(map);
 
-      tileLayerRef.current = tileLayer;
-
-      // Group to hold dynamic clustered markers
       const markersGroup = L.layerGroup().addTo(map);
       markersGroupRef.current = markersGroup;
       mapInstanceRef.current = map;
@@ -179,17 +190,8 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
     };
   }, []);
 
-  // Update tile URL when theme changes
-  useEffect(() => {
-    if (!tileLayerRef.current) return;
-    const tileUrl = isDark
-      ? "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-      : "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}";
-    tileLayerRef.current.setUrl(tileUrl);
-  }, [isDark]);
-
-  // Re-cluster and update markers dynamically on zoom / pan
-  const renderClusters = useCallback(async () => {
+  // Render Snap Map–style markers
+  const renderMarkers = useCallback(async () => {
     const map = mapInstanceRef.current;
     const group = markersGroupRef.current;
     if (!map || !group || geocoded.length === 0) return;
@@ -198,9 +200,9 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
     group.clearLayers();
 
     const zoom = map.getZoom();
-    // Pixel clustering threshold: tighter as user zooms in
-    const clusterRadius = zoom >= 13 ? 15 : zoom >= 10 ? 25 : zoom >= 7 ? 36 : 42;
+    const clusterRadius = zoom >= 13 ? 14 : zoom >= 10 ? 24 : zoom >= 7 ? 34 : 42;
 
+    // Build clusters
     const clusters = [];
     const visited = new Set();
 
@@ -213,9 +215,7 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
       for (let j = i + 1; j < geocoded.length; j++) {
         if (visited.has(j)) continue;
         const ptB = map.latLngToLayerPoint([geocoded[j].lat, geocoded[j].lon]);
-        const dist = Math.hypot(ptA.x - ptB.x, ptA.y - ptB.y);
-
-        if (dist < clusterRadius) {
+        if (Math.hypot(ptA.x - ptB.x, ptA.y - ptB.y) < clusterRadius) {
           visited.add(j);
           cluster.push(geocoded[j]);
         }
@@ -223,252 +223,164 @@ export default function NorwayOverviewMap({ items = [], onSelectCompany }) {
       clusters.push(cluster);
     }
 
-    // Render cluster badges and individual markers
     clusters.forEach((cluster) => {
       if (cluster.length > 1) {
-        // --- Clustered badge (+N) ---
-        const avgLat = cluster.reduce((sum, c) => sum + c.lat, 0) / cluster.length;
-        const avgLon = cluster.reduce((sum, c) => sum + c.lon, 0) / cluster.length;
+        // Cluster bubble
+        const avgLat = cluster.reduce((s, c) => s + c.lat, 0) / cluster.length;
+        const avgLon = cluster.reduce((s, c) => s + c.lon, 0) / cluster.length;
+        const topColor = getAvatarColor(cluster[0].org_number);
 
-        const clusterIcon = L.divIcon({
-          className: "custom-div-icon",
-          html: `<div class="map-cluster-badge" title="${cluster.length} companies nearby. Click to expand.">
-            <span class="cluster-badge-text">+${cluster.length}</span>
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="snap-cluster" style="--snap-color:${topColor}" title="${cluster.length} companies — click to expand">
+            <div class="snap-cluster-ring"></div>
+            <div class="snap-cluster-bubble">
+              <span class="snap-cluster-count">+${cluster.length}</span>
+            </div>
           </div>`,
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
         });
 
-        const marker = L.marker([avgLat, avgLon], { icon: clusterIcon }).addTo(group);
+        const marker = L.marker([avgLat, avgLon], { icon }).addTo(group);
         marker.on("click", () => {
           const bounds = L.latLngBounds(cluster.map((c) => [c.lat, c.lon]));
           if (map.getZoom() < 15) {
             map.fitBounds(bounds.pad(0.4), { maxZoom: map.getZoom() + 3, animate: true, duration: 0.5 });
           } else {
-            // Already deep zoom: select top company in this cluster
             setSelectedCompany(cluster[0]);
           }
         });
       } else {
-        // --- Single Company Marker ---
+        // Single company — Snap Map avatar bubble
         const item = cluster[0];
-        const isTopOne = item.rank === 1;
+        const color = getAvatarColor(item.org_number);
+        const initials = getInitials(item.name);
+        const isTop = item.rank <= 3;
         const isSelected = selectedCompany?.org_number === item.org_number;
+        const profitable = (item.operating_profit ?? 0) >= 0;
 
-        let markerHtml;
-        let iconSize = [28, 28];
-        let iconAnchor = [14, 14];
+        const glowColor = profitable ? "#1DD1A1" : "#FF6B6B";
 
-        if (isTopOne) {
-          // Elevated #1 Company identity marker
-          markerHtml = `
-            <div class="map-elevated-marker ${isSelected ? 'is-active' : ''}" title="#1 ${item.name} (${formatCurrency(item.revenue, item.currency)})">
-              <span class="elevated-badge-pill">
-                <span class="elevated-crown">★</span>
-                <span class="elevated-rank-num">#01</span>
-              </span>
-              <span class="elevated-pulse-ring"></span>
-            </div>`;
-          iconSize = [36, 36];
-          iconAnchor = [18, 18];
-        } else {
-          // Modern quiet point marker with rank
-          const statusClass = (item.operating_profit ?? 0) >= 0 ? "profit-up" : "profit-down";
-          markerHtml = `
-            <div class="map-company-pin ${statusClass} ${isSelected ? 'is-active' : ''}" title="#${item.rank} ${item.name}">
-              <span class="pin-rank">${item.rank < 10 ? '0' + item.rank : item.rank}</span>
-            </div>`;
-          iconSize = [26, 26];
-          iconAnchor = [13, 13];
-        }
+        const html = `<div class="snap-pin ${isTop ? "snap-pin-top" : ""} ${isSelected ? "snap-pin-active" : ""}"
+          style="--snap-color:${color};--snap-glow:${glowColor}"
+          title="#${item.rank} ${item.name}">
+          ${isTop ? `<div class="snap-pin-pulse"></div>` : ""}
+          <div class="snap-pin-avatar">
+            <span class="snap-pin-initials">${initials}</span>
+          </div>
+          <div class="snap-pin-tail"></div>
+          ${item.rank === 1 ? `<div class="snap-pin-crown">👑</div>` : ""}
+          ${isTop && item.rank > 1 ? `<div class="snap-pin-rank">#${item.rank}</div>` : ""}
+        </div>`;
 
         const icon = L.divIcon({
-          className: "custom-div-icon",
-          html: markerHtml,
-          iconSize,
-          iconAnchor,
+          className: "",
+          html,
+          iconSize: isTop ? [52, 62] : [40, 50],
+          iconAnchor: isTop ? [26, 62] : [20, 50],
         });
 
         const marker = L.marker([item.lat, item.lon], { icon }).addTo(group);
-        marker.on("click", () => {
-          setSelectedCompany(item);
-        });
+        marker.on("click", () => setSelectedCompany(item));
       }
     });
   }, [geocoded, selectedCompany]);
 
-  // Hook map zoom/move events to recluster
   useEffect(() => {
     if (!mapReady || !mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
-
-    renderClusters();
-
-    const onMapMove = () => {
-      renderClusters();
-    };
-
-    map.on("zoomend", onMapMove);
-    map.on("moveend", onMapMove);
-
+    renderMarkers();
+    map.on("zoomend", renderMarkers);
+    map.on("moveend", renderMarkers);
     return () => {
-      map.off("zoomend", onMapMove);
-      map.off("moveend", onMapMove);
+      map.off("zoomend", renderMarkers);
+      map.off("moveend", renderMarkers);
     };
-  }, [mapReady, renderClusters]);
+  }, [mapReady, renderMarkers]);
 
-  // Real regional municipality breakdown for quiet activity badge
-  const regionalSummary = useMemo(() => {
-    if (geocoded.length === 0) return null;
-    const counts = {};
-    geocoded.forEach((c) => {
-      const loc = c.city || c.municipality || "Norge";
-      counts[loc] = (counts[loc] || 0) + 1;
-    });
-    return Object.entries(counts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4);
-  }, [geocoded]);
+  const isProfitable = selectedCompany
+    ? (selectedCompany.operating_profit ?? 0) >= 0
+    : true;
 
   return (
-    <div className="norway-map-section">
-      {/* Header bar */}
-      <div className="norway-map-header">
-        <div className="norway-map-title">
-          <MapPin size={14} color="var(--accent-teal, #0D9488)" />
-          <span>National Enterprise Map</span>
-          <span className="map-title-sub">Verified statutory registration coordinates</span>
-        </div>
-        <div className="map-header-status">
-          {progress < 100 ? (
-            <>
-              <div className="status-dot" />
-              <span>Mapping entities… {progress}%</span>
-            </>
-          ) : (
-            <span className="map-count-badge">{geocoded.length} companies pinned</span>
-          )}
-        </div>
+    <div className="snap-map-root">
+      {/* Map canvas */}
+      <div ref={mapRef} className="snap-map-canvas" />
+
+      {/* Top overlay — live status pill */}
+      <div className="snap-map-status-pill">
+        <span className="snap-live-dot" />
+        <span>
+          {progress < 100
+            ? `Mapping… ${progress}%`
+            : `${geocoded.length} enterprises pinned`}
+        </span>
       </div>
 
-      {/* Map canvas container */}
-      <div className="norway-map-container">
-        <div ref={mapRef} className="norway-map-canvas" />
-
-        {/* ─── Floating Semi-Transparent Info Card (Master Prompt v17) ───── */}
-        {selectedCompany && (
-          <div className="map-floating-card fade-slide-up" role="dialog" aria-label="Company Details">
-            <div className="map-card-header">
-              <div className="map-card-status-group">
-                <span
-                  className="map-status-dot"
-                  style={{
-                    background:
-                      (selectedCompany.operating_profit ?? 0) >= 0
-                        ? "var(--accent-emerald, #16A34A)"
-                        : "var(--accent-rose, #DC2626)",
-                  }}
-                />
-                <span className="map-card-rank font-mono">
-                  RANK #{selectedCompany.rank < 10 ? "0" + selectedCompany.rank : selectedCompany.rank}
-                </span>
-                {selectedCompany.rank === 1 && (
-                  <span className="map-top-one-badge">NATIONAL #1</span>
-                )}
-              </div>
-              <button
-                type="button"
-                className="map-card-close"
-                onClick={() => setSelectedCompany(null)}
-                aria-label="Close card"
-              >
-                <X size={14} />
-              </button>
-            </div>
-
-            <div className="map-card-body">
-              <h4 className="map-card-name" title={selectedCompany.name}>
-                {selectedCompany.name}
-              </h4>
-              <div className="map-card-org">
-                <span>Org.nr: {selectedCompany.org_number}</span>
-                <span>·</span>
-                <span>{selectedCompany.org_form_code || "AS"}</span>
-              </div>
-
-              {/* Primary Stat */}
-              <div className="map-card-revenue-row">
-                <div className="map-card-rev-label">Operating Revenue</div>
-                <div className="map-card-rev-value font-mono">
-                  {formatCurrency(selectedCompany.revenue, selectedCompany.currency)}
-                </div>
-              </div>
-
-              {/* Chips row */}
-              <div className="map-card-chips">
-                <div className="map-card-chip">
-                  <Building2 size={11} className="chip-icon" />
-                  <span>{selectedCompany.category_name || "Enterprise"}</span>
-                </div>
-                <div className="map-card-chip">
-                  <MapPin size={11} className="chip-icon" />
-                  <span>{selectedCompany.city || selectedCompany.municipality || "Norway"}</span>
-                </div>
-                {selectedCompany.operating_profit != null && (
-                  <div
-                    className={`map-card-chip ${
-                      selectedCompany.operating_profit >= 0 ? "profit-good" : "profit-alert"
-                    }`}
-                  >
-                    {selectedCompany.operating_profit >= 0 ? (
-                      <TrendingUp size={11} className="chip-icon text-emerald" />
-                    ) : (
-                      <TrendingDown size={11} className="chip-icon text-rose" />
-                    )}
-                    <span>
-                      {selectedCompany.operating_profit >= 0 ? "+" : ""}
-                      {formatCurrency(selectedCompany.operating_profit, selectedCompany.currency)}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              {/* Action Button */}
-              <button
-                type="button"
-                className="map-card-action-btn"
-                onClick={() => onSelectCompany?.(selectedCompany.org_number)}
-              >
-                <span>View Full Enterprise Profile</span>
-                <ArrowUpRight size={13} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* ─── Quiet Bottom-Left Regional Distribution Chip ──────────────── */}
-        {regionalSummary && regionalSummary.length > 0 && (
-          <div className="map-regional-chip">
-            <span className="regional-live-dot" />
-            <span className="regional-label">Regional hubs:</span>
-            <div className="regional-items">
-              {regionalSummary.map(([city, count]) => (
-                <span key={city} className="regional-item">
-                  <strong>{city}</strong> ({count})
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ─── Quiet Bottom-Right Source Attribution Badge ────────────────── */}
-        <div className="map-source-badge">
-          <ShieldCheck size={11} color="var(--accent-emerald, #16A34A)" />
-          <span>Data: <strong>Brønnøysundregistrene</strong></span>
-          <span className="source-dot">·</span>
-          <span>Map: <strong>CARTO &amp; OSM</strong></span>
-        </div>
+      {/* Bottom-left: data source */}
+      <div className="snap-map-attribution">
+        BRREG data · CartoDB map
       </div>
+
+      {/* Floating dark glass card on company select */}
+      {selectedCompany && (
+        <div className="snap-info-card snap-card-enter">
+          <div className="snap-card-top">
+            <div
+              className="snap-card-avatar"
+              style={{ background: getAvatarColor(selectedCompany.org_number) }}
+            >
+              {getInitials(selectedCompany.name)}
+            </div>
+            <div className="snap-card-id">
+              <div className="snap-card-name">{selectedCompany.name}</div>
+              <div className="snap-card-rank-row">
+                <span className="snap-card-rank">
+                  #{selectedCompany.rank < 10 ? "0" + selectedCompany.rank : selectedCompany.rank}
+                </span>
+                <span className="snap-card-location">
+                  {selectedCompany.city || selectedCompany.municipality || "Norway"}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="snap-card-close"
+              onClick={() => setSelectedCompany(null)}
+              aria-label="Close"
+            >
+              <X size={13} />
+            </button>
+          </div>
+
+          <div className="snap-card-revenue">
+            <span className="snap-card-rev-label">Annual Revenue</span>
+            <span className="snap-card-rev-value">
+              {formatCurrency(selectedCompany.revenue, selectedCompany.currency)}
+            </span>
+          </div>
+
+          <div className="snap-card-chips">
+            <span className="snap-chip">{selectedCompany.category_name || "Enterprise"}</span>
+            <span className={`snap-chip ${isProfitable ? "snap-chip-up" : "snap-chip-down"}`}>
+              {isProfitable
+                ? <><TrendingUp size={10} /> +Profit</>
+                : <><TrendingDown size={10} /> Loss</>}
+            </span>
+            <span className="snap-chip snap-chip-fy">FY {selectedCompany.financial_year || "2025"}</span>
+          </div>
+
+          <button
+            type="button"
+            className="snap-card-cta"
+            onClick={() => onSelectCompany?.(selectedCompany.org_number)}
+          >
+            View Enterprise Profile
+            <ArrowUpRight size={13} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

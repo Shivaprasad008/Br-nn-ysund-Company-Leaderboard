@@ -15,10 +15,11 @@ export async function fetchLeaderboard({
     page: String(page),
     page_size: String(pageSize),
   });
-  if (categoryId) params.append("category_id", categoryId);
+  // Treat sentinel value "all" (and empty string) as no-filter — never send to backend
+  if (categoryId && categoryId !== "all") params.append("category_id", categoryId);
   if (year) params.append("year", String(year));
-  if (municipality) params.append("municipality", municipality);
-  if (currency) params.append("currency", currency);
+  if (municipality && municipality !== "all") params.append("municipality", municipality);
+  if (currency && currency !== "all") params.append("currency", currency);
 
   return request(`/leaderboard?${params.toString()}`);
 }

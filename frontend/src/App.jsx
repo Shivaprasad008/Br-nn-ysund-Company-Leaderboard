@@ -1,34 +1,34 @@
 import React, { useState, useEffect } from "react";
-import { 
-  Navbar, StatsBar, AdSlot, AboutView, MethodologyView, AINodeIcon 
+import {
+  Navbar, StatsBar, AdSlot, AboutView, MethodologyView, AINodeIcon, SideAdColumn
 } from "./domains/layout";
-import { 
-  LeaderboardRows, NorwayOverviewMap, CategoryGrid, FeaturedCompanyCards 
+import {
+  LeaderboardRows, NorwayOverviewMap, CategoryGrid, FeaturedCompanyCards
 } from "./domains/leaderboard";
-import { 
-  CompanyModal, PerformanceFlow, PerformanceGraph 
+import {
+  CompanyModal, PerformanceFlow
 } from "./domains/companies";
 import { UploadPage } from "./domains/imports";
 import { AIChat, DailyAnalytics } from "./domains/analytics";
 import { AuthModal, UserProfileModal } from "./domains/auth";
-import { 
-  fetchLeaderboard, 
-  fetchCategories, 
-  fetchYears, 
-  fetchMunicipalities, 
+import {
+  fetchLeaderboard,
+  fetchCategories,
+  fetchYears,
+  fetchMunicipalities,
   fetchPlatformStats,
   fetchCurrentUser,
   logoutUser,
   formatCurrency
 } from "./api";
-import { 
-  Trophy, Calendar, MapPin, DollarSign, TrendingUp, 
-  TrendingDown, Database, ArrowRight, Layers, Map, Activity, 
+import {
+  Trophy, Calendar, MapPin, DollarSign, TrendingUp,
+  TrendingDown, Database, ArrowRight, Layers, Map, Activity,
   BarChart3, ShieldCheck, ExternalLink, HelpCircle, Search
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
-// Theme hook (Zero layout shift: classes only toggle color variables)
+// Theme hook
 // ---------------------------------------------------------------------------
 function useTheme() {
   const [dark, setDark] = useState(() => {
@@ -65,8 +65,6 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState("login");
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
-  // Performance graph company selection (defaults to #1 company)
-  const [graphOrgNumber, setGraphOrgNumber] = useState(null);
 
   // Filters
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -111,9 +109,6 @@ export default function App() {
           totalCount: res.total_count || 0,
           totalPages: res.total_pages || 1
         });
-        if (res.items && res.items.length > 0 && !graphOrgNumber) {
-          setGraphOrgNumber(res.items[0].org_number);
-        }
         setLoading(false);
       })
       .catch((err) => {
@@ -122,7 +117,7 @@ export default function App() {
       });
   }, [selectedCategory, selectedYear, selectedMunicipality, selectedCurrency, page]);
 
-  // Client-side quick search filter on current page items
+  // Client-side quick search filter
   const displayedItems = React.useMemo(() => {
     if (!searchQuery.trim()) return leaderboard.items;
     const q = searchQuery.toLowerCase().trim();
@@ -160,14 +155,19 @@ export default function App() {
     setAiOpen(true);
   };
 
-  const hasActiveFilters = selectedCategory !== "all" || selectedYear !== "" || selectedMunicipality !== "all" || selectedCurrency !== "all" || searchQuery !== "";
+  const hasActiveFilters =
+    selectedCategory !== "all" ||
+    selectedYear !== "" ||
+    selectedMunicipality !== "all" ||
+    selectedCurrency !== "all" ||
+    searchQuery !== "";
 
-  // Ticker items (top 8 companies with revenue)
-  const tickerItems = (leaderboard.items || []).slice(0, 8).filter((i) => i.revenue);
+  // Whether to show 3-column layout (leaderboard view only)
+  const showThreeCol = activeView === "leaderboard";
 
   return (
     <div className="app-wrapper">
-      {/* 1. Compact Sticky Header (56-64px) */}
+      {/* Compact Sticky Header */}
       <Navbar
         activeView={activeView}
         setActiveView={setActiveView}
@@ -189,150 +189,154 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* 2. Top-Level Statistics Bar (Section 3: Immediately below header) */}
-      <StatsBar
-        stats={stats}
-        onSelectCompany={(org) => setSelectedOrg(org)}
-      />
+      {/* Stats Ribbon */}
+      <StatsBar stats={stats} onSelectCompany={(org) => setSelectedOrg(org)} />
 
-      <main className="main-content">
-        {/* VIEW: Leaderboard / Homepage (Section 43 exact order) */}
-        {activeView === "leaderboard" && (
-          <div>
-            {/* 3. Compact Company Performance Flow (Section 5 & 6) */}
+      {/* ── LEADERBOARD VIEW: 3-column layout ────────────────────────────── */}
+      {showThreeCol ? (
+        <div className="three-col-layout">
+          {/* LEFT AD COLUMN */}
+          <SideAdColumn side="left" sticky />
+
+          {/* CENTER CONTENT */}
+          <main className="three-col-center" role="main">
+            {/* Performance Ticker */}
             <PerformanceFlow
               items={leaderboard.items}
-              onSelectCompany={(org) => {
-                setSelectedOrg(org);
-                setGraphOrgNumber(org);
-              }}
+              onSelectCompany={(org) => setSelectedOrg(org)}
             />
 
-            {/* Sample Advertisement Banner (Replaces Search Hero Matter) */}
-            <AdSlot slotId="home-leaderboard-top" variant="horizontal" />
+            {/* Featured Company Cards */}
+            {leaderboard.items.length > 0 && (
+              <FeaturedCompanyCards
+                items={leaderboard.items}
+                onSelectCompany={(org) => setSelectedOrg(org)}
+              />
+            )}
 
-            {/* 6. Compact Official Enterprise Revenue Ranking (v18 Centered Container) */}
-            <div className="leaderboard-section-wrapper">
-              <div className="leaderboard-card-surface" id="leaderboard">
-                <div className="leaderboard-section-header">
-                  <div>
-                    <h2 className="leaderboard-title">Official Enterprise Revenue Ranking</h2>
-                    <p className="leaderboard-subtitle">
-                      Deterministic ranking based on available certified annual accounts.
-                    </p>
-                  </div>
-                  {hasActiveFilters && (
-                    <button className="btn btn-secondary btn-sm btn-reset-filters-top" onClick={resetFilters}>
-                      Reset Filters
-                    </button>
-                  )}
+            {/* Main Leaderboard Card */}
+            <div className="leaderboard-card-surface" id="leaderboard">
+              <div className="leaderboard-section-header">
+                <div>
+                  <h2 className="leaderboard-title">Official Enterprise Revenue Ranking</h2>
+                  <p className="leaderboard-subtitle">
+                    Deterministic ranking based on available certified annual accounts.
+                  </p>
                 </div>
+                {hasActiveFilters && (
+                  <button
+                    className="btn btn-secondary btn-sm btn-reset-filters-top"
+                    onClick={resetFilters}
+                  >
+                    Reset Filters
+                  </button>
+                )}
+              </div>
 
-                {/* Filter Toolbar — Single compact row of 4 dropdowns + search (v18) */}
-                <div className="leaderboard-filters-toolbar">
-                  {/* Quick Search input */}
-                  <div className="filter-group table-search-group">
-                    <Search size={13} color="var(--accent-blue)" aria-hidden="true" />
-                    <input
-                      type="text"
-                      className="select-control table-search-input"
-                      placeholder="Search company or org #..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      aria-label="Search company or organization number"
-                    />
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        className="table-search-clear-btn"
-                        onClick={() => setSearchQuery("")}
-                        title="Clear search"
-                        aria-label="Clear search"
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="filter-group">
-                    <Layers size={13} color="var(--accent-blue)" aria-hidden="true" />
-                    <span className="filter-label">Sector:</span>
-                    <select
-                      className="select-control"
-                      value={selectedCategory}
-                      onChange={(e) => { setSelectedCategory(e.target.value); setPage(1); }}
-                      aria-label="Filter by Sector"
-                    >
-                      <option value="all">
-                        All Sectors ({categories.reduce((acc, c) => acc + (c.company_count || 0), 0) || leaderboard.totalCount})
-                      </option>
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.name} ({cat.company_count})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="filter-group">
-                    <Calendar size={13} color="var(--accent-emerald)" aria-hidden="true" />
-                    <span className="filter-label">Fiscal Year:</span>
-                    <select
-                      className="select-control"
-                      value={selectedYear}
-                      onChange={(e) => { setSelectedYear(e.target.value); setPage(1); }}
-                      aria-label="Filter by Fiscal Year"
-                    >
-                      <option value="">Latest Reported</option>
-                      {years.map((y) => (
-                        <option key={y} value={y}>{y}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="filter-group">
-                    <MapPin size={13} color="var(--accent-amber)" aria-hidden="true" />
-                    <span className="filter-label">Municipality:</span>
-                    <select
-                      className="select-control"
-                      value={selectedMunicipality}
-                      onChange={(e) => { setSelectedMunicipality(e.target.value); setPage(1); }}
-                      aria-label="Filter by Municipality"
-                    >
-                      <option value="all">All Municipalities</option>
-                      {municipalities.map((m) => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="filter-group">
-                    <DollarSign size={13} color="var(--accent-purple)" aria-hidden="true" />
-                    <span className="filter-label">Currency:</span>
-                    <select
-                      className="select-control"
-                      value={selectedCurrency}
-                      onChange={(e) => { setSelectedCurrency(e.target.value); setPage(1); }}
-                      aria-label="Filter by Currency"
-                    >
-                      <option value="all">All Currencies</option>
-                      <option value="NOK">NOK Only</option>
-                      <option value="USD">USD (Multinationals)</option>
-                    </select>
-                  </div>
-
-                  {hasActiveFilters && (
+              {/* Filter Toolbar */}
+              <div className="leaderboard-filters-toolbar">
+                <div className="filter-group table-search-group">
+                  <Search size={13} color="var(--accent-blue)" aria-hidden="true" />
+                  <input
+                    type="text"
+                    className="select-control table-search-input"
+                    placeholder="Search company or org #..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Search company or organization number"
+                  />
+                  {searchQuery && (
                     <button
-                      className="btn btn-secondary btn-xs btn-reset-compact"
-                      onClick={resetFilters}
-                      title="Reset all filters"
+                      type="button"
+                      className="table-search-clear-btn"
+                      onClick={() => setSearchQuery("")}
+                      title="Clear search"
+                      aria-label="Clear search"
                     >
-                      Reset
+                      ×
                     </button>
                   )}
                 </div>
 
-              {/* Leaderboard Table (Compact Financial Performance Grid) */}
+                <div className="filter-group">
+                  <Layers size={13} color="var(--accent-blue)" aria-hidden="true" />
+                  <span className="filter-label">Sector:</span>
+                  <select
+                    className="select-control"
+                    value={selectedCategory}
+                    onChange={(e) => { setSelectedCategory(e.target.value); setPage(1); }}
+                    aria-label="Filter by Sector"
+                  >
+                    <option value="all">
+                      All Sectors ({categories.reduce((acc, c) => acc + (c.company_count || 0), 0) || leaderboard.totalCount})
+                    </option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name} ({cat.company_count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="filter-group">
+                  <Calendar size={13} color="var(--accent-emerald)" aria-hidden="true" />
+                  <span className="filter-label">Fiscal Year:</span>
+                  <select
+                    className="select-control"
+                    value={selectedYear}
+                    onChange={(e) => { setSelectedYear(e.target.value); setPage(1); }}
+                    aria-label="Filter by Fiscal Year"
+                  >
+                    <option value="">Latest Reported</option>
+                    {years.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="filter-group">
+                  <MapPin size={13} color="var(--accent-amber)" aria-hidden="true" />
+                  <span className="filter-label">Municipality:</span>
+                  <select
+                    className="select-control"
+                    value={selectedMunicipality}
+                    onChange={(e) => { setSelectedMunicipality(e.target.value); setPage(1); }}
+                    aria-label="Filter by Municipality"
+                  >
+                    <option value="all">All Municipalities</option>
+                    {municipalities.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="filter-group">
+                  <DollarSign size={13} color="var(--accent-purple)" aria-hidden="true" />
+                  <span className="filter-label">Currency:</span>
+                  <select
+                    className="select-control"
+                    value={selectedCurrency}
+                    onChange={(e) => { setSelectedCurrency(e.target.value); setPage(1); }}
+                    aria-label="Filter by Currency"
+                  >
+                    <option value="all">All Currencies</option>
+                    <option value="NOK">NOK Only</option>
+                    <option value="USD">USD (Multinationals)</option>
+                  </select>
+                </div>
+
+                {hasActiveFilters && (
+                  <button
+                    className="btn btn-secondary btn-xs btn-reset-compact"
+                    onClick={resetFilters}
+                    title="Reset all filters"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+
+              {/* Leaderboard Table */}
               <LeaderboardRows
                 items={displayedItems}
                 loading={loading}
@@ -342,20 +346,11 @@ export default function App() {
                 onPageChange={(newPage) => setPage(newPage)}
                 onSelectCompany={(org) => {
                   setSelectedOrg(org);
-                  setGraphOrgNumber(org);
                 }}
               />
             </div>
-          </div>
 
-            {/* 6. Company Performance Visualization */}
-            {graphOrgNumber && (
-              <div className="performance-section-card">
-                <PerformanceGraph orgNumber={graphOrgNumber} />
-              </div>
-            )}
-
-            {/* 7. Company Locations Map */}
+            {/* Company Map */}
             {page === 1 && !loading && leaderboard.items.length > 0 && (
               <div className="map-section-card">
                 <div className="map-section-header">
@@ -375,112 +370,110 @@ export default function App() {
                 />
               </div>
             )}
+          </main>
 
-          </div>
-        )}
-
-        {/* VIEW: Data Updates (BRREG Monitor) */}
-        {activeView === "live" && (
-          <div>
-            <div style={{ marginBottom: "1.25rem" }}>
-              <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Activity size={16} color="var(--accent-emerald)" />
-                BRREG Data Monitor & Updates
-              </h2>
-              <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                Official Brønnøysundregistrene snapshot, filing records, and statutory data quality monitors.
-              </p>
-            </div>
-            <DailyAnalytics />
-
-            <div style={{ marginTop: "1.5rem" }}>
-              <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "0.75rem" }}>
-                Active Company Rankings ({leaderboard.totalCount} total)
+          {/* RIGHT AD COLUMN */}
+          <SideAdColumn side="right" sticky />
+        </div>
+      ) : (
+        /* ── OTHER VIEWS: single-column layout ───────────────────────────── */
+        <main className="main-content">
+          {/* Data Updates */}
+          {activeView === "live" && (
+            <div>
+              <div style={{ marginBottom: "1.25rem" }}>
+                <h2 style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <Activity size={16} color="var(--accent-emerald)" />
+                  BRREG Data Monitor & Updates
+                </h2>
+                <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                  Official Brønnøysundregistrene snapshot, filing records, and statutory data quality monitors.
+                </p>
               </div>
-              <LeaderboardRows
-                items={leaderboard.items}
-                loading={loading}
-                page={page}
-                totalPages={leaderboard.totalPages}
-                totalCount={leaderboard.totalCount}
-                onPageChange={(newPage) => setPage(newPage)}
-                onSelectCompany={(org) => setSelectedOrg(org)}
-              />
-            </div>
-          </div>
-        )}
-
-        {/* VIEW: Daily Info */}
-        {activeView === "daily" && (
-          <div>
-            <div style={{ marginBottom: "1.25rem" }}>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Layers size={18} color="var(--accent-blue)" />
-                Daily Market & Company Information
-              </h2>
-              <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                Daily filing events, data health monitors, and statutory quality flags.
-              </p>
-            </div>
-            <DailyAnalytics />
-          </div>
-        )}
-
-        {/* VIEW: Map */}
-        {activeView === "map" && (
-          <div>
-            <div style={{ marginBottom: "1.25rem" }}>
-              <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <Map size={18} color="var(--accent-blue)" />
-                Company Location Map
-              </h2>
-              <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "2px" }}>
-                All {leaderboard.items.length} companies from the current leaderboard, located and color-coded by profitability.
-              </p>
-            </div>
-            {leaderboard.items.length > 0 ? (
-              <NorwayOverviewMap
-                items={leaderboard.items}
-                onSelectCompany={(org) => setSelectedOrg(org)}
-              />
-            ) : (
-              <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-muted)" }}>
-                Loading company data for the map…
+              <DailyAnalytics />
+              <div style={{ marginTop: "1.5rem" }}>
+                <div style={{ fontSize: "0.88rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: "0.75rem" }}>
+                  Active Company Rankings ({leaderboard.totalCount} total)
+                </div>
+                <LeaderboardRows
+                  items={leaderboard.items}
+                  loading={loading}
+                  page={page}
+                  totalPages={leaderboard.totalPages}
+                  totalCount={leaderboard.totalCount}
+                  onPageChange={(newPage) => setPage(newPage)}
+                  onSelectCompany={(org) => setSelectedOrg(org)}
+                />
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
 
-        {/* VIEW: Sectors */}
-        {activeView === "categories" && (
-          <CategoryGrid
-            categories={categories}
-            onSelectCategory={handleSelectCategoryFromGrid}
-          />
-        )}
+          {activeView === "daily" && (
+            <div>
+              <div style={{ marginBottom: "1.25rem" }}>
+                <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <Layers size={18} color="var(--accent-blue)" />
+                  Daily Market & Company Information
+                </h2>
+                <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                  Daily filing events, data health monitors, and statutory quality flags.
+                </p>
+              </div>
+              <DailyAnalytics />
+            </div>
+          )}
 
-        {/* VIEW: Methodology */}
-        {activeView === "methodology" && <MethodologyView />}
+          {activeView === "map" && (
+            <div>
+              <div style={{ marginBottom: "1.25rem" }}>
+                <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                  <Map size={18} color="var(--accent-blue)" />
+                  Company Location Map
+                </h2>
+                <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                  All {leaderboard.items.length} companies from the current leaderboard, located and color-coded by profitability.
+                </p>
+              </div>
+              {leaderboard.items.length > 0 ? (
+                <NorwayOverviewMap
+                  items={leaderboard.items}
+                  onSelectCompany={(org) => setSelectedOrg(org)}
+                />
+              ) : (
+                <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-muted)" }}>
+                  Loading company data for the map…
+                </div>
+              )}
+            </div>
+          )}
 
-        {/* VIEW: Upload Data */}
-        {activeView === "upload" && (
-          <UploadPage
-            onNavigateLeaderboard={() => setActiveView("leaderboard")}
-            onSelectCompany={(org) => setSelectedOrg(org)}
-          />
-        )}
+          {activeView === "categories" && (
+            <CategoryGrid
+              categories={categories}
+              onSelectCategory={handleSelectCategoryFromGrid}
+            />
+          )}
 
-        {/* VIEW: About */}
-        {activeView === "about" && (
-          <AboutView
-            onNavigateLeaderboard={() => setActiveView("leaderboard")}
-            onNavigateUpload={() => setActiveView("upload")}
-            onAskAI={openAIWithQuestion}
-          />
-        )}
-      </main>
+          {activeView === "methodology" && <MethodologyView />}
 
-      {/* 9. Professional Enterprise Footer */}
+          {activeView === "upload" && (
+            <UploadPage
+              onNavigateLeaderboard={() => setActiveView("leaderboard")}
+              onSelectCompany={(org) => setSelectedOrg(org)}
+            />
+          )}
+
+          {activeView === "about" && (
+            <AboutView
+              onNavigateLeaderboard={() => setActiveView("leaderboard")}
+              onNavigateUpload={() => setActiveView("upload")}
+              onAskAI={openAIWithQuestion}
+            />
+          )}
+        </main>
+      )}
+
+      {/* Footer */}
       <footer className="platform-footer">
         <div className="footer-container">
           <div className="footer-grid">
@@ -567,7 +560,7 @@ export default function App() {
         initialQuestion={aiInitialQuestion}
       />
 
-      {/* Company Profile Drawer/Modal */}
+      {/* Company Profile Drawer */}
       {selectedOrg && (
         <CompanyModal
           orgNumber={selectedOrg}
@@ -575,7 +568,7 @@ export default function App() {
         />
       )}
 
-      {/* Authentication Modal */}
+      {/* Auth Modal */}
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}

@@ -21,26 +21,38 @@ def get_leaderboard(
     """
     cur = conn.cursor()
 
-    # Base query finding latest financial record per company if year is not specified
-    params = []
-    where_clauses = ["f.revenue IS NOT NULL", "f.revenue > 0"]
+    # Normalise sentinel "all" values to None (treat as no filter)
+    if category_id in (None, "", "all"):
+        category_id = None
+    if municipality in (None, "", "all"):
+        municipality = None
+    if currency in (None, "", "all"):
+        currency = None
 
-    if category_id and category_id != "all":
-        where_clauses.append("c.category_id = ?")
-        params.append(category_id)
-
-    if municipality:
-        where_clauses.append("c.municipality = ?")
-        params.append(municipality)
+    # Build where clauses, separating financial-record filters (f.*) from company filters (c.*)
+    # This matters for the no-year CTE path where f.* filters must go inside the CTE.
+    f_clauses: list = ["f.revenue IS NOT NULL", "f.revenue > 0"]  # always applied to financial_records
+    f_params: list = []
+    c_clauses: list = []   # applied after JOIN on companies
+    c_params: list = []
 
     if currency:
-        where_clauses.append("f.currency = ?")
-        params.append(currency)
+        f_clauses.append("f.currency = ?")
+        f_params.append(currency)
+
+    if category_id:
+        c_clauses.append("c.category_id = ?")
+        c_params.append(category_id)
+
+    if municipality:
+        c_clauses.append("c.municipality = ?")
+        c_params.append(municipality)
 
     if year:
-        where_clauses.append("f.financial_year = ?")
-        params.append(year)
-        where_sql = " AND ".join(where_clauses)
+        # Simple flat query — apply all filters in one WHERE
+        all_clauses = f_clauses + ["f.financial_year = ?"] + c_clauses
+        all_params = f_params + [year] + c_params
+        where_sql = " AND ".join(all_clauses)
         subquery = f"""
             SELECT f.*, c.name, c.org_form_code, c.category_id, c.category_name,
                    c.municipality, c.city, c.nace_code, c.nace_description, c.employee_count
@@ -48,28 +60,30 @@ def get_leaderboard(
             JOIN companies c ON c.org_number = f.org_number
             WHERE {where_sql}
         """
+        params = all_params
     else:
-        # Latest record per company
-        where_sql = " AND ".join(where_clauses)
+        # CTE path: f.* filters go inside the CTE, c.* filters go in the outer WHERE
+        cte_where_sql = " AND ".join(f_clauses)
+        outer_extra = " AND " + " AND ".join(c_clauses) if c_clauses else ""
         subquery = f"""
             WITH ranked_finances AS (
                 SELECT f.*,
                        ROW_NUMBER() OVER (
-                           PARTITION BY f.org_number 
-                           ORDER BY f.financial_year DESC, 
+                           PARTITION BY f.org_number
+                           ORDER BY f.financial_year DESC,
                                     CASE WHEN f.account_type = 'SELSKAP' THEN 0 ELSE 1 END,
                                     f.revenue DESC
                        ) as rn
                 FROM financial_records f
-                WHERE f.revenue IS NOT NULL AND f.revenue > 0
+                WHERE {cte_where_sql}
             )
             SELECT rf.*, c.name, c.org_form_code, c.category_id, c.category_name,
                    c.municipality, c.city, c.nace_code, c.nace_description, c.employee_count
             FROM ranked_finances rf
             JOIN companies c ON c.org_number = rf.org_number
-            WHERE rf.rn = 1
-            {"AND " + " AND ".join([w for w in where_clauses if not w.startswith("f.")]) if any(not w.startswith("f.") for w in where_clauses) else ""}
+            WHERE rf.rn = 1{outer_extra}
         """
+        params = f_params + c_params
 
     count_query = f"SELECT COUNT(*) FROM ({subquery})"
     cur.execute(count_query, params)

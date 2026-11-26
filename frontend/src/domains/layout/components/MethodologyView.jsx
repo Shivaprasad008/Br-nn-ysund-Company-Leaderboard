@@ -68,6 +68,33 @@ export default function MethodologyView() {
           Regnskapsregisteret records certified annual statutory filings. Intraday trading, hourly stock tickers, and synthetic minute-level estimates do not exist for private enterprises and are never fabricated. All rankings reflect statutory historical accounting years.
         </p>
       </div>
+
+      {/* Platform Governance & Rules Section */}
+      <div className="methodology-rules-section" style={{ marginTop: "1.5rem" }}>
+        <h3 className="step-title" style={{ fontSize: "1rem", marginBottom: "0.75rem" }}>
+          Platform Governance & Official Ranking Rules
+        </h3>
+        <div className="about-principles-grid">
+          <div className="principle-item">
+            <strong>1. Strictly Validated Financial Data:</strong> Official revenue rankings are derived exclusively from verified statutory annual accounts on file with Regnskapsregisteret.
+          </div>
+          <div className="principle-item">
+            <strong>2. Total Separation of Sponsorship:</strong> Sponsored placements and advertisements are labeled explicitly and have zero influence on leaderboard rankings.
+          </div>
+          <div className="principle-item">
+            <strong>3. Mandatory Staging & Ingestion Checks:</strong> All uploaded datasets undergo schema validation, currency checks, and anomaly screening prior to commitment.
+          </div>
+          <div className="principle-item">
+            <strong>4. Auditable Quality Reports:</strong> Corrections and statutory data reconciliations follow an immutable, timestamped event log linked to Brønnøysundregistrene.
+          </div>
+          <div className="principle-item">
+            <strong>5. Documented Currency Normalization:</strong> Cross-currency analyses utilize official Norges Bank annual exchange rates; native currencies are preserved in raw records.
+          </div>
+          <div className="principle-item">
+            <strong>6. Transparent Access & Responsibilities:</strong> User session roles, advertiser submission policies, and researcher terms of use are auditable and non-discriminatory.
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -31,6 +31,14 @@ export async function fetchPerformanceSeries(orgNumber) {
   return request(`/companies/${orgNumber}/performance-series`);
 }
 
+export async function fetchFinancialHistory(orgNumber, { metric = "revenue", range = "MAX", currency = null } = {}) {
+  const params = new URLSearchParams();
+  if (metric) params.set("metric", metric);
+  if (range) params.set("range", range);
+  if (currency) params.set("currency", currency);
+  return request(`/companies/${orgNumber}/financial-history?${params.toString()}`);
+}
+
 export async function searchCompanies(query, limit = 15) {
   if (!query || !query.trim()) return [];
   const params = new URLSearchParams({

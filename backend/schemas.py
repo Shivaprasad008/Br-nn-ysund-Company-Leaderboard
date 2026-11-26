@@ -1,8 +1,11 @@
 """
 Pydantic Schemas for API responses and request validation.
 """
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 from pydantic import BaseModel, Field
+
+# Supported ranking views
+RankingView = Literal["latest_available", "common_year"]
 
 
 class CompanyBase(BaseModel):
@@ -41,6 +44,7 @@ class FinancialRecordItem(BaseModel):
 
 class LeaderboardItem(BaseModel):
     rank: int
+    rank_overall: Optional[int] = None
     org_number: str
     name: str
     org_form_code: Optional[str] = None
@@ -54,13 +58,20 @@ class LeaderboardItem(BaseModel):
     financial_year: int
     account_type: str
     revenue: Optional[float] = None
+    revenue_nok: Optional[float] = None
+    exchange_rate_to_nok: Optional[float] = None
+    exchange_rate_source: Optional[str] = None
+    exchange_rate_method: Optional[str] = "income_statement_period_average"
     operating_profit: Optional[float] = None
     operating_margin_pct: Optional[float] = None
     annual_result: Optional[float] = None
+    growth_pct: Optional[float] = None
     currency: str = "NOK"
     revenue_field_used: Optional[str] = None
     extraction_status: str
+    validation_status: Optional[str] = "verified"
     source_reference_id: Optional[str] = None
+    ranking_view: str = "latest_available"
 
 
 class LeaderboardResponse(BaseModel):
@@ -70,6 +81,9 @@ class LeaderboardResponse(BaseModel):
     total_pages: int
     category_id: Optional[str] = None
     year: Optional[int] = None
+    ranking_view: str = "latest_available"
+    account_scope: str = "entity"  # 'entity' or 'group'
+    methodology_version: str = "1.1"
     items: List[LeaderboardItem]
 
 
@@ -108,11 +122,13 @@ class SearchResultItem(BaseModel):
 
 class PipelineStatusResponse(BaseModel):
     latest_run: Optional[Dict[str, Any]] = None
-    total_companies: int
-    total_financial_records: int
-    valid_records_count: int
-    uncertain_records_count: int
-    missing_records_count: int
+    total_companies: int = 0
+    total_financial_records: int = 0
+    valid_records_count: int = 0
+    uncertain_records_count: int = 0
+    missing_records_count: int = 0
+    total_runs: int = 0
+    recent_runs: List[Dict[str, Any]] = []
 
 
 class StatsResponse(BaseModel):
@@ -123,3 +139,34 @@ class StatsResponse(BaseModel):
     categories_count: int
     latest_reporting_year: Optional[int] = None
     top_company: Optional[Dict[str, Any]] = None
+
+
+class RecentFilingItem(BaseModel):
+    org_number: str
+    name: str
+    category_id: str
+    category_name: str
+    municipality: Optional[str] = None
+    financial_year: int
+    account_type: str
+    revenue: Optional[float] = None
+    revenue_nok: Optional[float] = None
+    currency: str = "NOK"
+    extraction_status: str
+    source_reference_id: Optional[str] = None
+    retrieved_at: Optional[str] = None
+    rank_overall: Optional[int] = None
+
+
+class DataQualityReport(BaseModel):
+    companies_inspected: int
+    verified_records: int
+    excluded_records: int
+    currency_issues: List[Dict[str, Any]] = []
+    missing_years: List[Dict[str, Any]] = []
+    duplicate_records: List[Dict[str, Any]] = []
+    metric_mapping_issues: List[Dict[str, Any]] = []
+    suspicious_growth: List[Dict[str, Any]] = []
+    incorrect_ranks: List[Dict[str, Any]] = []
+    superseded_records: List[Dict[str, Any]] = []
+    remaining_manual_review: List[Dict[str, Any]] = []

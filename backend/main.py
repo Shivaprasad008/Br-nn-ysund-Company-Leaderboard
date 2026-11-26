@@ -5,6 +5,7 @@ Domain-driven architecture with clean modular separation.
 from dotenv import load_dotenv
 load_dotenv()  # Load .env before anything else so OPENAI_API_KEY is available
 
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import os
@@ -19,12 +20,34 @@ from backend.domains.companies import (
     companies_router, search_router, performance_router
 )
 from backend.domains.imports import router as imports_router
+from backend.domains.imports.router import _ensure_domain_column
 from backend.domains.analytics import router as analytics_router
+from backend.domains.advertisements import advertisements_router, init_advertisement_tables
+from backend.domains.payments import payments_router, init_payment_tables
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Application lifespan handler — initialises DB schema on startup."""
+    init_db()
+    conn = get_connection()
+    try:
+        init_auth_tables(conn)
+        init_advertisement_tables(conn)
+        init_payment_tables(conn)
+        _ensure_domain_column(conn)
+        # Run NOK normalization migration (idempotent — safe to run on every startup)
+        from data_pipeline.currency_normalization import migrate_add_nok_columns
+        migrate_add_nok_columns(conn)
+    finally:
+        conn.close()
+    yield  # Application runs here
+
 
 app = FastAPI(
     title="Norway Company Revenue Leaderboard API",
     description="Official Brønnøysundregistrene data-driven leaderboard and revenue ranking API.",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # Enable CORS for frontend development and production
@@ -46,19 +69,15 @@ app.include_router(search_router)
 app.include_router(stats_router)
 app.include_router(imports_router)
 app.include_router(analytics_router)
+app.include_router(advertisements_router)
+app.include_router(payments_router)
 
 
-@app.on_event("startup")
-def startup_event():
-    """Ensure database schema is initialized on boot."""
-    init_db()
-    conn = get_connection()
-    try:
-        init_auth_tables(conn)
-    finally:
-        conn.close()
+# Startup logic has been moved to the lifespan context manager above
+# to avoid the FastAPI @app.on_event deprecation warning.
 
 
+@app.get("/health")
 @app.get("/api/health")
 def health_check():
     """Service health and connectivity check."""

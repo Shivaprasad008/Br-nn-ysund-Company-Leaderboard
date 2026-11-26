@@ -217,6 +217,7 @@ def ai_chat(payload: AIChatRequest, db: sqlite3.Connection = Depends(get_db)):
     request_id = str(uuid.uuid4())
     intent = classify_intent(payload.message)
 
+    # 1. Immediate navigation intents
     if intent == "open_leaderboard":
         return _make_response(
             intent="open_leaderboard",
@@ -235,6 +236,48 @@ def ai_chat(payload: AIChatRequest, db: sqlite3.Connection = Depends(get_db)):
             request_id=request_id,
         )
 
+    # 2. Company Context check: If client passed an active company context
+    context_org = None
+    if payload.context:
+        context_org = payload.context.get("org_number") or payload.context.get("company_org_number")
+
+    if context_org and intent != "leaderboard_query":
+        clean_ctx_org = normalize_org_number(str(context_org))
+        if clean_ctx_org:
+            ctx = get_company_context(db, clean_ctx_org)
+            if ctx:
+                comp_ctx = None
+                comp_match = re.search(r"(?:vs|versus|compare with|compare to)\s+([a-zA-Z0-9æøåÆØÅ\s]+)", payload.message, re.IGNORECASE)
+                if comp_match:
+                    other_query = comp_match.group(1).strip()
+                    other_results = search_companies_db(db, other_query, limit=1)
+                    if other_results:
+                        comp_ctx = get_company_context(db, other_results[0]["org_number"])
+
+                raw_answer = build_grounded_answer(payload.message, ctx, comp_ctx)
+                answer = raw_answer
+                if openai_available():
+                    try:
+                        ctx_str = json.dumps(ctx, ensure_ascii=False, default=str)
+                        enhanced = call_openai(build_system_prompt(ctx_str), payload.message)
+                        if enhanced and len(enhanced) > 10:
+                            answer = enhanced
+                    except Exception as exc:
+                        logger.warning("OpenAI call failed for context query: %s", exc)
+                        answer = raw_answer
+
+                c_name = ctx.get("company", {}).get("name", "Company")
+                return _make_response(
+                    intent="company_context_query",
+                    answer=answer,
+                    data=ctx,
+                    actions=[{"label": f"View {c_name}", "type": "company", "org_number": clean_ctx_org}],
+                    sources=[{"type": "Official BRREG", "reference": "Enhetsregisteret / Regnskapsregisteret"}],
+                    session_id=payload.session_id,
+                    request_id=request_id,
+                )
+
+    # 3. Leaderboard Queries (e.g. #1, Top 5, Top 10, sector rankings)
     if intent == "leaderboard_query":
         category = None
         for candidate in ("software", "it", "construction", "restaurant", "hospitality",
@@ -244,8 +287,8 @@ def ai_chat(payload: AIChatRequest, db: sqlite3.Connection = Depends(get_db)):
                 category = candidate
                 break
 
-        top_count_match = re.search(r"\btop\s+(\d+)\b", payload.message.lower())
-        limit = min(int(top_count_match.group(1)), 20) if top_count_match else 1
+        top_count_match = re.search(r"\btop\s*(\d+)\b", payload.message.lower())
+        limit = min(int(top_count_match.group(1)), 20) if top_count_match else (5 if "top" in payload.message.lower() else 1)
         rows = query_leaderboard_rows(db, limit=limit, category=category)
 
         if not rows:
@@ -275,8 +318,11 @@ def ai_chat(payload: AIChatRequest, db: sqlite3.Connection = Depends(get_db)):
                 for i, r in enumerate(rows, 1)
             ]
             scope = f" in the {category} sector" if category else ""
-            raw_answer = f"Top {len(rows)} companies{scope} by operating revenue:\n" + "\n".join(lines)
-            actions = [{"label": "View Full Leaderboard", "type": "navigation", "route": "/leaderboard"}]
+            raw_answer = f"Top {len(rows)} companies{scope} by verified statutory operating revenue:\n" + "\n".join(lines)
+            actions = [
+                {"label": f"View #{1} {rows[0]['name']}", "type": "company", "org_number": rows[0]["org_number"]},
+                {"label": "View Full Leaderboard", "type": "navigation", "route": "/leaderboard"}
+            ]
 
         answer = raw_answer
         if openai_available():
@@ -300,6 +346,7 @@ def ai_chat(payload: AIChatRequest, db: sqlite3.Connection = Depends(get_db)):
             request_id=request_id,
         )
 
+    # 4. Biggest Movers Query
     if intent == "biggest_movers":
         movers = get_biggest_movers(db, limit=5)
         gainers = movers.get("top_gainers", [])
@@ -336,56 +383,95 @@ def ai_chat(payload: AIChatRequest, db: sqlite3.Connection = Depends(get_db)):
             request_id=request_id,
         )
 
-    if intent == "company_search":
+    # 5. Company Comparison Query
+    if intent == "company_comparison":
+        comp_parts = re.split(r"\b(?:vs|versus|compare|and)\b", payload.message, flags=re.IGNORECASE)
+        valid_parts = [p.strip() for p in comp_parts if len(p.strip()) >= 2]
+        if len(valid_parts) >= 2:
+            res1 = search_companies_db(db, valid_parts[0], limit=1)
+            res2 = search_companies_db(db, valid_parts[1], limit=1)
+            if res1 and res2:
+                ctx1 = get_company_context(db, res1[0]["org_number"])
+                ctx2 = get_company_context(db, res2[0]["org_number"])
+                answer = build_grounded_answer(payload.message, ctx1, ctx2)
+                return _make_response(
+                    intent="company_comparison",
+                    answer=answer,
+                    data={"company1": ctx1, "company2": ctx2},
+                    actions=[
+                        {"label": f"View {res1[0]['name']}", "type": "company", "org_number": res1[0]["org_number"]},
+                        {"label": f"View {res2[0]['name']}", "type": "company", "org_number": res2[0]["org_number"]},
+                    ],
+                    sources=[{"type": "Official BRREG", "reference": "Enhetsregisteret / Regnskapsregisteret"}],
+                    session_id=payload.session_id,
+                    request_id=request_id,
+                )
+
+    # 6. Company Search / Direct Company Question
+    if intent == "company_search" or any(k in payload.message.lower() for k in ("revenue", "profit", "rank", "employees")):
         q = payload.message
         for prefix in ("find ", "search ", "look up ", "tell me about ", "show me ", "info on ",
-                       "information on ", "details on ", "what is ", "who is ", "about company "):
+                       "information on ", "details on ", "what is ", "who is ", "about company ",
+                       "financials for ", "profile of "):
             if q.lower().startswith(prefix):
                 q = q[len(prefix):]
                 break
 
-        results = search_companies_db(db, q.strip(), limit=5)
-        if not results:
-            answer = f"I couldn't find any companies matching '{q.strip()}' in the current dataset. Try a different name, city, or organisation number."
-            return _make_response(intent="company_search", answer=answer, session_id=payload.session_id, request_id=request_id)
+        # Clean search target
+        q_clean = re.sub(r"('s|’s)?\s*(latest|verified)?\s*(operating profit|revenue|profit|margin|employees|rank|standing|history|\?)", "", q, flags=re.IGNORECASE).strip()
+        search_target = q_clean if len(q_clean) >= 2 else q.strip()
 
-        if len(results) == 1:
-            r = results[0]
-            ctx = get_company_context(db, r["org_number"])
-            raw_answer = build_grounded_answer(payload.message, ctx)
-            actions = [
-                {"label": f"Open {r['name']}", "type": "company", "org_number": r["org_number"]},
-                {"label": "Analyze", "type": "company_analysis", "org_number": r["org_number"]},
-            ]
-        else:
-            lines = []
-            for r in results:
-                rev_str = format_amount(r.get("revenue"), r.get("currency")) if r.get("revenue") else "No financial data"
-                lines.append(f"• {r['name']} ({r['org_number']}) — {r.get('category_name', 'Unknown')} — {r.get('city') or r.get('municipality', 'Norway')} — Revenue: {rev_str}")
-            raw_answer = f"Found {len(results)} matching companies:\n" + "\n".join(lines)
-            actions = [{"label": f"Open {r['name']}", "type": "company", "org_number": r["org_number"]} for r in results[:3]]
+        results = search_companies_db(db, search_target, limit=5)
+        if not results and search_target != q.strip():
+            results = search_companies_db(db, q.strip(), limit=5)
 
-        answer = raw_answer
-        if openai_available():
-            try:
-                ctx_str = json.dumps({"results": results[:3]}, ensure_ascii=False, default=str)
-                enhanced = call_openai(
-                    build_system_prompt(ctx_str),
-                    f"Question: {payload.message}\nDatabase results: {raw_answer}"
-                )
-                if enhanced and len(enhanced) > 10:
-                    answer = enhanced
-            except Exception:
+        if results:
+            if len(results) == 1 or results[0]["name"].lower().startswith(search_target.lower()):
+                r = results[0]
+                ctx = get_company_context(db, r["org_number"])
+                raw_answer = build_grounded_answer(payload.message, ctx)
+                actions = [
+                    {"label": f"View {r['name']}", "type": "company", "org_number": r["org_number"]},
+                ]
                 answer = raw_answer
+                if openai_available():
+                    try:
+                        ctx_str = json.dumps({"results": results[:1]}, ensure_ascii=False, default=str)
+                        enhanced = call_openai(
+                            build_system_prompt(ctx_str),
+                            f"Question: {payload.message}\nDatabase results: {raw_answer}"
+                        )
+                        if enhanced and len(enhanced) > 10:
+                            answer = enhanced
+                    except Exception:
+                        answer = raw_answer
 
-        return _make_response(
-            intent="company_search",
-            answer=answer,
-            data={"results": results},
-            actions=actions,
-            session_id=payload.session_id,
-            request_id=request_id,
-        )
+                return _make_response(
+                    intent="company_search",
+                    answer=answer,
+                    data={"results": results},
+                    actions=actions,
+                    sources=[{"type": "Official BRREG", "reference": "Enhetsregisteret / Regnskapsregisteret"}],
+                    session_id=payload.session_id,
+                    request_id=request_id,
+                )
+            else:
+                lines = []
+                for r in results:
+                    rev_str = format_amount(r.get("revenue"), r.get("currency")) if r.get("revenue") else "No financial data"
+                    lines.append(f"• {r['name']} ({r['org_number']}) — {r.get('category_name', 'Unknown')} — Revenue: {rev_str}")
+                raw_answer = f"Found {len(results)} matching companies:\n" + "\n".join(lines)
+                actions = [{"label": f"Open {r['name']}", "type": "company", "org_number": r["org_number"]} for r in results[:3]]
+
+                return _make_response(
+                    intent="company_search",
+                    answer=raw_answer,
+                    data={"results": results},
+                    actions=actions,
+                    sources=[{"type": "Official BRREG", "reference": "Enhetsregisteret / Regnskapsregisteret"}],
+                    session_id=payload.session_id,
+                    request_id=request_id,
+                )
 
     # General / methodology fallback
     top_row = query_leaderboard_rows(db, limit=1)

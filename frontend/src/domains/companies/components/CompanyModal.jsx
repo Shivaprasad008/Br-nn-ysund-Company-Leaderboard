@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { 
   X, ExternalLink, ShieldCheck, AlertTriangle, Building2, MapPin, 
   TrendingUp, TrendingDown, CheckCircle2, History, BarChart2, Users, 
@@ -6,7 +6,7 @@ import {
   DollarSign, Trophy
 } from "lucide-react";
 import { fetchCompanyDetail, formatCurrency, askCompanyAI } from "@/api";
-import PerformanceGraph from "./PerformanceGraph";
+import CompanyFinancialChart from "./CompanyFinancialChart";
 import { CompanyMapRow } from "@/domains/leaderboard";
 import LabelValueRow from "./LabelValueRow";
 
@@ -19,10 +19,57 @@ export default function CompanyModal({ orgNumber, onClose }) {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState(null);
 
+  // Store trigger element and window scroll position for restoration on close
+  const triggerElementRef = useRef(document.activeElement);
+  const prevScrollYRef = useRef(typeof window !== "undefined" ? window.scrollY : 0);
+
+  // 1. Lock background scrolling while drawer is open, restore scroll position and focus on close
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const prevScrollY = window.scrollY;
+    prevScrollYRef.current = prevScrollY;
+    const originalOverflow = document.body.style.overflow;
+    const originalPaddingRight = document.body.style.paddingRight;
+
+    // Prevent layout shift from scrollbar disappearance
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      document.body.style.paddingRight = originalPaddingRight;
+      window.scrollTo(0, prevScrollY);
+      if (triggerElementRef.current && typeof triggerElementRef.current.focus === "function") {
+        try {
+          triggerElementRef.current.focus();
+        } catch {
+          // ignore focus error
+        }
+      }
+    };
+  }, []);
+
+  // 2. Escape key closes panel and restores focus
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  // 3. Fetch company details
   useEffect(() => {
     if (!orgNumber) return;
     setLoading(true);
     setError(null);
+    setData(null);
     setAiAnswer(null);
     setAiError(null);
     fetchCompanyDetail(orgNumber)
@@ -57,8 +104,21 @@ export default function CompanyModal({ orgNumber, onClose }) {
     if (!data?.historical_financials || data.historical_financials.length < 2) {
       return null;
     }
-    const curr = data.historical_financials[0];
-    const prev = data.historical_financials[1];
+    // Deduplicate historical records by financial_year to avoid comparing duplicate rows
+    const uniqueByYear = [];
+    const seenYears = new Set();
+    for (const rec of data.historical_financials) {
+      if (!seenYears.has(rec.financial_year)) {
+        seenYears.add(rec.financial_year);
+        uniqueByYear.push(rec);
+      }
+    }
+    // Sort descending by year for comparative calculation
+    uniqueByYear.sort((a, b) => b.financial_year - a.financial_year);
+    if (uniqueByYear.length < 2) return null;
+
+    const curr = uniqueByYear[0];
+    const prev = uniqueByYear[1];
     if (!curr || !prev) return null;
 
     let revGrowth = null;
@@ -92,7 +152,7 @@ export default function CompanyModal({ orgNumber, onClose }) {
     if (data.latest_financial?.retrieved_at) {
       events.push({
         type: "filing",
-        title: `Latest statutory financial filing (${data.latest_financial.financial_year})`,
+        title: `Latest statutory annual accounts filed (${data.latest_financial.financial_year})`,
         time: data.latest_financial.retrieved_at,
         source: "Regnskapsregisteret",
       });
@@ -116,6 +176,26 @@ export default function CompanyModal({ orgNumber, onClose }) {
     return events;
   }, [data]);
 
+  // Deduplicated historical financials (preferring verified SELSKAP)
+  const displayHistoricalFinancials = useMemo(() => {
+    if (!data?.historical_financials) return [];
+    const map = new Map();
+    for (const rec of data.historical_financials) {
+      const yr = rec.financial_year;
+      if (!map.has(yr)) {
+        map.set(yr, rec);
+      } else {
+        const existing = map.get(yr);
+        if (rec.account_type === "SELSKAP" && existing.account_type !== "SELSKAP") {
+          map.set(yr, rec);
+        } else if (rec.validation_status === "verified" && existing.validation_status !== "verified") {
+          map.set(yr, rec);
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.financial_year - a.financial_year);
+  }, [data]);
+
   if (!orgNumber) return null;
 
   const company = data?.company;
@@ -124,9 +204,12 @@ export default function CompanyModal({ orgNumber, onClose }) {
   const addressStr = [company?.street_address || company?.address, company?.city || company?.municipality].filter(Boolean).join(", ");
 
   return (
-    <div className="drawer-backdrop" onClick={onClose}>
+    <div className="drawer-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="company-drawer-title">
       <div className="drawer-content drawer-compact" onClick={(e) => e.stopPropagation()}>
-        {/* 1. COMPANY HEADER */}
+        
+        {/* ===================================================================
+            SECTION 1: COMPANY IDENTITY AND VERIFICATION STATUS
+            =================================================================== */}
         <div className="drawer-header-compact">
           <div className="drawer-header-left">
             <div className="drawer-header-meta">
@@ -137,12 +220,13 @@ export default function CompanyModal({ orgNumber, onClose }) {
                 target="_blank" 
                 rel="noreferrer"
                 className="brreg-link"
+                title="View in official Brønnøysund Enhetsregisteret API"
               >
                 Brreg API <ExternalLink size={10} />
               </a>
             </div>
-            <h2 className="drawer-company-title">
-              {company?.name || "Loading Company..."}
+            <h2 id="company-drawer-title" className="drawer-company-title">
+              {company?.name || (loading ? "Loading Company..." : `Org ${orgNumber}`)}
             </h2>
             <div className="drawer-submeta">
               <MapPin size={12} color="var(--accent-blue)" />
@@ -151,7 +235,7 @@ export default function CompanyModal({ orgNumber, onClose }) {
               <span>{company?.category_name || "Commercial Enterprise"}</span>
             </div>
 
-            {/* BRREG Data Status Indicator */}
+            {/* BRREG Statutory Verification Status Indicator */}
             <div className="drawer-brreg-status-strip">
               <span className="live-pulse" />
               <span className="drawer-status-label">Company Intelligence</span>
@@ -163,20 +247,21 @@ export default function CompanyModal({ orgNumber, onClose }) {
               </span>
             </div>
           </div>
+
           <button 
             onClick={onClose}
             className="drawer-close-btn"
             aria-label="Close drawer"
-            title="Close"
+            title="Close (Esc)"
           >
             <X size={18} />
           </button>
         </div>
 
         {loading && (
-          <div style={{ padding: "3rem", textAlign: "center", color: "var(--text-muted)" }}>
+          <div style={{ padding: "3.5rem 1.5rem", textAlign: "center", color: "var(--text-muted)" }}>
             <div className="status-dot" style={{ width: 10, height: 10, margin: "0 auto 0.75rem" }} />
-            <span>Loading official registers data…</span>
+            <span>Loading verified Brønnøysund register records…</span>
           </div>
         )}
 
@@ -188,8 +273,9 @@ export default function CompanyModal({ orgNumber, onClose }) {
         )}
 
         {data && !loading && (
-          <div className="drawer-scroll-body">
-            {/* Quick AI Grounded Assistant */}
+          <div className="drawer-scroll-body" tabIndex={0} aria-label="Company detail content">
+            
+            {/* Quick Grounded AI Query Strip */}
             <div className="drawer-ai-strip">
               <div className="drawer-ai-left">
                 <span className="ai-icon-mini">✨</span>
@@ -210,14 +296,15 @@ export default function CompanyModal({ orgNumber, onClose }) {
               )}
             </div>
 
-            {/* 2. CURRENT RANK & 3. KEY FINANCIAL KPIS (Section 6 & 7) */}
+            {/* ===============================================================
+                SECTION 2: REVENUE, PROFIT, AND REPORTING YEAR
+                =============================================================== */}
             <section className="drawer-section">
               <div className="drawer-section-title">
                 <Award size={14} color="var(--accent-blue)" />
-                <span>Live Company Intelligence — {latestFin?.financial_year || "Latest Available"}</span>
+                <span>Financial Performance — FY {latestFin?.financial_year || "Latest Available"}</span>
               </div>
 
-              {/* 2. Compact Small Boxes KPI Grid (Section 11: 6 compact KPI cards) */}
               <div className="drawer-kpi-grid">
                 {/* 1. REVENUE */}
                 <div className="drawer-kpi-card">
@@ -234,12 +321,12 @@ export default function CompanyModal({ orgNumber, onClose }) {
                         {Number(growthAnalysis.revGrowth) >= 0 ? `↗ +${growthAnalysis.revGrowth}%` : `↘ ${growthAnalysis.revGrowth}%`} YoY
                       </span>
                     ) : (
-                      `FY ${latestFin?.financial_year || "2025"}`
+                      `FY ${latestFin?.financial_year || "Latest"}`
                     )}
                   </div>
                 </div>
 
-                {/* 2. OP. PROFIT */}
+                {/* 2. OPERATING PROFIT */}
                 <div className="drawer-kpi-card">
                   <div className="drawer-kpi-top">
                     <span className="drawer-kpi-icon"><TrendingUp size={11} color="var(--accent-blue)" /></span>
@@ -307,46 +394,108 @@ export default function CompanyModal({ orgNumber, onClose }) {
               </div>
             </section>
 
-            {/* 4. PERFORMANCE CHART & 5. TIME RANGE SELECTOR */}
-            <section className="drawer-section">
-              <div className="drawer-section-title">
-                <BarChart2 size={14} color="var(--accent-purple)" aria-hidden="true" />
-                <span>Financial Performance History</span>
-              </div>
-              {/* Pass compact + hideKpis to avoid duplicating the KPI cards */}
-              <PerformanceGraph orgNumber={orgNumber} compact={false} hideKpis={true} />
+            {/* ===============================================================
+                SECTION 3: FINANCIAL PERFORMANCE CHART
+                =============================================================== */}
+            <section className="drawer-section perf-drawer-section">
+              <CompanyFinancialChart
+                orgNumber={orgNumber}
+                companyName={company?.name}
+                compact={false}
+                hideKpis={true}
+                latestFinancial={latestFin}
+                company={company}
+              />
             </section>
 
-            {/* 6. LATEST COMPANY INTELLIGENCE */}
+            {/* ===============================================================
+                SECTION 4: HISTORICAL ANNUAL ACCOUNTS & GROWTH TRAJECTORY
+                =============================================================== */}
             <section className="drawer-section">
               <div className="drawer-section-title">
-                <Clock size={14} color="var(--accent-emerald)" aria-hidden="true" />
-                <span>Latest Company Information</span>
+                <History size={14} color="var(--accent-purple)" />
+                <span>Historical Annual Accounts ({displayHistoricalFinancials.length})</span>
               </div>
-              <div className="events-timeline">
-                {realEvents.length > 0 ? (
-                  realEvents.map((ev, i) => (
-                    <div className="event-item" key={i}>
-                      <div className="event-bullet" />
-                      <div className="event-content">
-                        <div className="event-title">{ev.title}</div>
-                        <div className="event-meta">
-                          <span>{ev.time}</span> · <span>Source: {ev.source}</span>
-                        </div>
+              <div className="table-responsive-compact">
+                <table className="compact-table">
+                  <thead>
+                    <tr>
+                      <th>FY</th>
+                      <th>Revenue</th>
+                      <th>Operating Profit</th>
+                      <th>Margin</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {displayHistoricalFinancials.map((rec, i) => (
+                      <tr key={i}>
+                        <td className="font-mono font-bold">FY {rec.financial_year}</td>
+                        <td className="font-mono">{formatCurrency(rec.revenue, rec.currency)}</td>
+                        <td className={`font-mono ${rec.operating_profit >= 0 ? "text-emerald" : "text-rose"}`}>
+                          {formatCurrency(rec.operating_profit, rec.currency)}
+                        </td>
+                        <td>
+                          {rec.operating_margin_pct != null ? (
+                            <span className={`margin-pill ${rec.operating_margin_pct >= 0 ? "margin-positive" : "margin-negative"}`}>
+                              {rec.operating_margin_pct}%
+                            </span>
+                          ) : "—"}
+                        </td>
+                        <td>
+                          <span className={`quality-badge quality-${rec.extraction_status}`}>
+                            {rec.extraction_status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Growth Trajectory Between Consecutive Fiscal Years */}
+              <div style={{ marginTop: "0.85rem" }}>
+                <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: "0.45rem", display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                  <Activity size={12} color="var(--accent-cyan)" />
+                  <span>Growth Analysis & Trajectory</span>
+                </div>
+                {growthAnalysis ? (
+                  <div className="drawer-kpi-grid">
+                    <div className="drawer-kpi-card">
+                      <div className="kpi-label">Revenue Growth</div>
+                      <div className={`kpi-val font-mono ${Number(growthAnalysis.revGrowth) >= 0 ? "text-emerald" : "text-rose"}`}>
+                        {Number(growthAnalysis.revGrowth) >= 0 ? `↗ +${growthAnalysis.revGrowth}%` : `↘ ${growthAnalysis.revGrowth}%`}
                       </div>
+                      <div className="kpi-sub">FY {growthAnalysis.prevYear} → FY {growthAnalysis.currYear}</div>
                     </div>
-                  ))
+                    <div className="drawer-kpi-card">
+                      <div className="kpi-label">Operating Profit Delta</div>
+                      <div className={`kpi-val font-mono ${Number(growthAnalysis.profitGrowth) >= 0 ? "text-emerald" : "text-rose"}`}>
+                        {Number(growthAnalysis.profitGrowth) >= 0 ? `↗ +${growthAnalysis.profitGrowth}%` : `↘ ${growthAnalysis.profitGrowth}%`}
+                      </div>
+                      <div className="kpi-sub">FY {growthAnalysis.prevYear} → FY {growthAnalysis.currYear}</div>
+                    </div>
+                    <div className="drawer-kpi-card">
+                      <div className="kpi-label">Margin Shift</div>
+                      <div className="kpi-val font-mono">
+                        {growthAnalysis.marginDelta != null ? `${Number(growthAnalysis.marginDelta) >= 0 ? "+" : ""}${growthAnalysis.marginDelta}%` : "—"}
+                      </div>
+                      <div className="kpi-sub">Percentage points</div>
+                    </div>
+                  </div>
                 ) : (
-                  <div className="event-empty">No new company updates recorded.</div>
+                  <div className="event-empty">Single reporting year on file. Additional financial years needed for growth trajectory.</div>
                 )}
               </div>
             </section>
 
-            {/* 7. COMPANY INFORMATION (Compact Small Boxes Grid) */}
+            {/* ===============================================================
+                SECTION 5: COMPANY DETAILS AND REGISTRY INFORMATION
+                =============================================================== */}
             <section className="drawer-section">
               <div className="drawer-section-title">
                 <Building2 size={14} color="var(--accent-blue)" aria-hidden="true" />
-                <span>Company Information</span>
+                <span>Company Details & Registry Information</span>
               </div>
               <div className="drawer-info-boxes-grid">
                 <div className="info-small-box">
@@ -396,14 +545,42 @@ export default function CompanyModal({ orgNumber, onClose }) {
               </div>
             </section>
 
-            {/* 8. COMPANY LOCATION & 9. COMPANY MAP */}
+            {/* ===============================================================
+                SECTION 6: COMPANY EVENTS AND UPDATES
+                =============================================================== */}
+            <section className="drawer-section">
+              <div className="drawer-section-title">
+                <Clock size={14} color="var(--accent-emerald)" aria-hidden="true" />
+                <span>Company Events & Updates</span>
+              </div>
+              <div className="events-timeline">
+                {realEvents.length > 0 ? (
+                  realEvents.map((ev, i) => (
+                    <div className="event-item" key={i}>
+                      <div className="event-bullet" />
+                      <div className="event-content">
+                        <div className="event-title">{ev.title}</div>
+                        <div className="event-meta">
+                          <span>{ev.time}</span> · <span>Source: {ev.source}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="event-empty">No new company updates recorded.</div>
+                )}
+              </div>
+            </section>
+
+            {/* ===============================================================
+                SECTION 7: COMPANY LOCATION MAP
+                =============================================================== */}
             <section className="drawer-section">
               <div className="drawer-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
                   <MapPin size={14} color="var(--accent-blue)" aria-hidden="true" />
                   <span>Company Location & Map</span>
                 </div>
-                {/* Decorative company / industry illustration badge (Section 29) */}
                 <div className="location-illustration-badge" title="Official Brønnøysundregistrene Registered Geolocation">
                   <span className="location-badge-icon" aria-hidden="true">🏢</span>
                   <span className="location-badge-text">Official Geo Coordinate</span>
@@ -415,131 +592,121 @@ export default function CompanyModal({ orgNumber, onClose }) {
                 <LabelValueRow label="County" value={company?.county || "Norway"} />
                 <LabelValueRow label="Precision" value={company?.street_address ? "Street address level" : "Municipality center coordinate"} />
               </div>
-              <div className="drawer-map-container" style={{ height: 290 }}>
+              {/* Map container with scrollWheelZoom disabled to prevent hijacking page scroll */}
+              <div className="drawer-map-container" style={{ height: 280 }}>
                 <CompanyMapRow
                   address={addressStr}
+                  municipality={company?.municipality}
+                  city={company?.city}
                   companyName={company?.name}
                   revenue={latestFin?.revenue}
                   currency={currency}
                   orgNumber={orgNumber}
                   rank={data.rank_overall}
                   profitable={latestFin?.operating_profit == null ? null : latestFin.operating_profit >= 0}
+                  scrollWheelZoom={false}
                 />
               </div>
             </section>
 
-            {/* 10. HISTORICAL FINANCIALS (Dense Rows ~36-40px) */}
-            <section className="drawer-section">
+            {/* ===============================================================
+                SECTION 8: OFFICIAL SOURCES AND RANKING EXPLANATION
+                =============================================================== */}
+            <section className="drawer-section why-rank-section">
               <div className="drawer-section-title">
-                <History size={14} color="var(--accent-purple)" />
-                <span>Historical Financial Records ({data.historical_financials?.length || 0})</span>
+                <ShieldCheck size={14} color="var(--accent-blue)" aria-hidden="true" />
+                <span>Official Sources & Ranking Explanation</span>
               </div>
-              <div className="table-responsive-compact">
-                <table className="compact-table">
-                  <thead>
-                    <tr>
-                      <th>FY</th>
-                      <th>Revenue</th>
-                      <th>Operating Profit</th>
-                      <th>Margin</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.historical_financials?.map((rec, i) => (
-                      <tr key={i}>
-                        <td className="font-mono font-bold">{rec.financial_year}</td>
-                        <td className="font-mono">{formatCurrency(rec.revenue, rec.currency)}</td>
-                        <td className={`font-mono ${rec.operating_profit >= 0 ? "text-emerald" : "text-rose"}`}>
-                          {formatCurrency(rec.operating_profit, rec.currency)}
-                        </td>
-                        <td>
-                          {rec.operating_margin_pct != null ? (
-                            <span className={`margin-pill ${rec.operating_margin_pct >= 0 ? "margin-positive" : "margin-negative"}`}>
-                              {rec.operating_margin_pct}%
-                            </span>
-                          ) : "—"}
-                        </td>
-                        <td>
-                          <span className={`quality-badge quality-${rec.extraction_status}`}>
-                            {rec.extraction_status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
+              <div className="why-rank-card">
+                <div className="why-rank-header">
+                  <div className="why-rank-badge">
+                    <Trophy size={13} className="text-accent-amber" />
+                    <span>Rank {data.rank_overall ? `#${data.rank_overall}` : "N/A"} in Norway</span>
+                  </div>
+                  {data.rank_category && (
+                    <span className="why-rank-subtag">
+                      Sector #{data.rank_category} ({company?.category_name || "Industry"})
+                    </span>
+                  )}
+                </div>
 
-            {/* 11. GROWTH ANALYSIS & 12. RANKING HISTORY */}
-            <section className="drawer-section">
-              <div className="drawer-section-title">
-                <Activity size={14} color="var(--accent-cyan)" />
-                <span>Growth Analysis & Trajectory</span>
-              </div>
-              {growthAnalysis ? (
-                <div className="drawer-kpi-grid">
-                  <div className="drawer-kpi-card">
-                    <div className="kpi-label">Revenue Growth</div>
-                    <div className={`kpi-val font-mono ${Number(growthAnalysis.revGrowth) >= 0 ? "text-emerald" : "text-rose"}`}>
-                      {Number(growthAnalysis.revGrowth) >= 0 ? `↗ +${growthAnalysis.revGrowth}%` : `↘ ${growthAnalysis.revGrowth}%`}
-                    </div>
-                    <div className="kpi-sub">{growthAnalysis.prevYear} → {growthAnalysis.currYear}</div>
+                <div className="why-rank-grid">
+                  <div className="why-rank-item">
+                    <span className="why-rank-item-label">Ranking Metric</span>
+                    <span className="why-rank-item-val font-mono">
+                      {latestFin?.revenue_nok ? formatCurrency(latestFin.revenue_nok, "NOK") : (latestFin?.revenue ? formatCurrency(latestFin.revenue, latestFin.currency || "NOK") : "—")}
+                    </span>
+                    <span className="why-rank-item-hint">NOK-normalized annual turnover</span>
                   </div>
-                  <div className="drawer-kpi-card">
-                    <div className="kpi-label">Operating Profit Delta</div>
-                    <div className={`kpi-val font-mono ${Number(growthAnalysis.profitGrowth) >= 0 ? "text-emerald" : "text-rose"}`}>
-                      {Number(growthAnalysis.profitGrowth) >= 0 ? `↗ +${growthAnalysis.profitGrowth}%` : `↘ ${growthAnalysis.profitGrowth}%`}
-                    </div>
-                    <div className="kpi-sub">{growthAnalysis.prevYear} → {growthAnalysis.currYear}</div>
+
+                  <div className="why-rank-item">
+                    <span className="why-rank-item-label">Statutory Source</span>
+                    <span className="why-rank-item-val">Regnskapsregisteret</span>
+                    <span className="why-rank-item-hint">Official Norwegian accounting register</span>
                   </div>
-                  <div className="drawer-kpi-card">
-                    <div className="kpi-label">Margin Shift</div>
-                    <div className="kpi-val font-mono">
-                      {growthAnalysis.marginDelta != null ? `${Number(growthAnalysis.marginDelta) >= 0 ? "+" : ""}${growthAnalysis.marginDelta}%` : "—"}
-                    </div>
-                    <div className="kpi-sub">Percentage points</div>
+
+                  <div className="why-rank-item">
+                    <span className="why-rank-item-label">Account Scope</span>
+                    <span className="why-rank-item-val font-mono">{latestFin?.account_type || "SELSKAP"}</span>
+                    <span className="why-rank-item-hint">
+                      {latestFin?.account_type === "KONSERN" ? "Group consolidated figures" : "Individual legal entity filing"}
+                    </span>
+                  </div>
+
+                  <div className="why-rank-item">
+                    <span className="why-rank-item-label">Currency Treatment</span>
+                    <span className="why-rank-item-val font-mono">
+                      {latestFin?.currency === "NOK" || !latestFin?.currency ? "1:1 NOK Native" : `${latestFin?.currency} → NOK Normalized`}
+                    </span>
+                    <span className="why-rank-item-hint">
+                      {latestFin?.currency && latestFin?.currency !== "NOK"
+                        ? `Orig: ${formatCurrency(latestFin.revenue, latestFin.currency)} (Norges Bank rate)`
+                        : "Norwegian Krone statutory accounts"}
+                    </span>
                   </div>
                 </div>
-              ) : (
-                <div className="event-empty">Single reporting year on file. Additional financial years needed for growth trajectory.</div>
-              )}
+
+                {/* Audit Registry Box Grid */}
+                <div className="drawer-info-boxes-grid" style={{ marginTop: "0.85rem" }}>
+                  <div className="info-small-box">
+                    <span className="info-box-label">Enhetsregisteret</span>
+                    <span className="info-box-value font-mono">
+                      <a href={`https://data.brreg.no/enhetsregisteret/api/enheter/${orgNumber}`} target="_blank" rel="noreferrer" className="table-link">
+                        api/enheter/{orgNumber} <ExternalLink size={10} aria-hidden="true" />
+                      </a>
+                    </span>
+                  </div>
+                  <div className="info-small-box">
+                    <span className="info-box-label">Regnskapsregisteret</span>
+                    <span className="info-box-value font-mono">
+                      <a href={`https://data.brreg.no/regnskapsregisteret/regnskap/${orgNumber}`} target="_blank" rel="noreferrer" className="table-link">
+                        api/regnskap/{orgNumber} <ExternalLink size={10} aria-hidden="true" />
+                      </a>
+                    </span>
+                  </div>
+                  <div className="info-small-box">
+                    <span className="info-box-label">Field Extracted</span>
+                    <span className="info-box-value font-mono">
+                      <code>{latestFin?.revenue_field_used || "sumDriftsinntekter"}</code>
+                    </span>
+                  </div>
+                  <div className="info-small-box">
+                    <span className="info-box-label">Accounting Law</span>
+                    <span className="info-box-value" title="Norwegian Accounting Act (Regnskapsloven / NGAAP)">
+                      Norwegian Accounting Act (NGAAP)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="why-rank-footer" style={{ marginTop: "0.85rem" }}>
+                  <span className="why-rank-guarantee-icon">⚖️</span>
+                  <p className="why-rank-guarantee-text">
+                    <strong>Statutory Integrity Guarantee:</strong> Rankings are calculated purely from official Norwegian public disclosures using standard competition ranking (RANK) with deterministic tie-breaking. Advertisers, platform users, or premium sponsors have zero influence on rankings.
+                  </p>
+                </div>
+              </div>
             </section>
 
-            {/* 13. COMPANY EVENTS / HISTORY & 14. OFFICIAL SOURCES */}
-            <section className="drawer-section">
-              <div className="drawer-section-title">
-                <CheckCircle2 size={14} color="var(--accent-emerald)" />
-                <span>Official Sources & Audit Trail</span>
-              </div>
-              <div className="info-two-col">
-                <LabelValueRow
-                  label="Enhetsregisteret"
-                  value={
-                    <a href={`https://data.brreg.no/enhetsregisteret/api/enheter/${orgNumber}`} target="_blank" rel="noreferrer" className="table-link">
-                      api/enheter/{orgNumber} <ExternalLink size={10} />
-                    </a>
-                  }
-                />
-                <LabelValueRow
-                  label="Regnskapsregisteret"
-                  value={
-                    <a href={`https://data.brreg.no/regnskapsregisteret/regnskap/${orgNumber}`} target="_blank" rel="noreferrer" className="table-link">
-                      api/regnskap/{orgNumber} <ExternalLink size={10} />
-                    </a>
-                  }
-                />
-                <LabelValueRow
-                  label="Field Extracted"
-                  value={<code>{latestFin?.revenue_field_used || "sumDriftsinntekter"}</code>}
-                />
-                <LabelValueRow
-                  label="Accounting Law"
-                  value="Norwegian Accounting Act (Regnskapsloven / NGAAP)"
-                />
-              </div>
-            </section>
           </div>
         )}
       </div>

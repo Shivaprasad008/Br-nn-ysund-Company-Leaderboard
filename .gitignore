@@ -1,3 +1,7 @@
+# Database WAL files
+*.db-shm
+*.db-wal
+
 # Environments & Secrets
 .env
 .env.local
@@ -30,6 +34,9 @@ wheels/
 .installed.cfg
 *.egg
 
+# Nested venv (backend has an unused .venv that should not be committed)
+backend/.venv/
+
 # Testing & Cache
 .pytest_cache/
 .coverage
@@ -56,6 +63,7 @@ Thumbs.db
 ehthumbs.db
 
 # Workspace artifacts
+# Users/ — Windows system path artifact (IDE config) that landed in workspace root
 Users/
 scratch/
 

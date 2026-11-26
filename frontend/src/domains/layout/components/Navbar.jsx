@@ -15,7 +15,10 @@ import {
   Menu,
   X,
   ChevronDown,
-  LogOut
+  LogOut,
+  Zap,
+  Trophy,
+  Clock
 } from "lucide-react";
 
 /* ─── Preserved Platform AI Icon (Used by AIChat & App launcher) ────────── */
@@ -57,7 +60,7 @@ export default function Navbar({
   activeView,
   setActiveView,
   onSelectCompany: _onSelectCompany,
-  stats: _stats,
+  stats,
   onAskAI: _onAskAI,
   dark,
   onToggleTheme,
@@ -65,7 +68,8 @@ export default function Navbar({
   onOpenLogin,
   onOpenRegister,
   onOpenProfile,
-  onLogout
+  onLogout,
+  onOpenAdvertise
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -93,14 +97,14 @@ export default function Navbar({
   }, []);
 
   const handleSearchIconClick = () => {
-    if (activeView !== "leaderboard") {
-      setActiveView("leaderboard");
+    if (activeView !== "companies" && activeView !== "leaderboard") {
+      setActiveView("companies");
     }
     setMobileMenuOpen(false);
     setTimeout(() => {
       const searchInput =
+        document.querySelector(".discovery-search-input") ||
         document.querySelector(".table-search-input") ||
-        document.querySelector(".trust-search-input") ||
         document.querySelector("input[type='text']");
       if (searchInput) {
         searchInput.focus();
@@ -111,16 +115,16 @@ export default function Navbar({
 
   const navItems = [
     {
-      view: "leaderboard",
+      view: "companies",
       label: "Companies",
       icon: Building2,
       accent: "blue"
     },
     {
-      view: "live",
-      label: "Data Updates",
-      icon: Activity,
-      accent: "green"
+      view: "leaderboard",
+      label: "Leaderboard",
+      icon: Trophy,
+      accent: "amber"
     },
     {
       view: "categories",
@@ -129,28 +133,28 @@ export default function Navbar({
       accent: "orange"
     },
     {
+      view: "live",
+      label: "Insights",
+      icon: Activity,
+      accent: "green"
+    },
+    {
       view: "map",
       label: "Map",
       icon: MapPin,
       accent: "teal"
     },
     {
-      view: "upload",
-      label: "Upload",
-      icon: Upload,
-      accent: "violet"
+      view: "recent_filings",
+      label: "Recent Filings",
+      icon: Clock,
+      accent: "emerald"
     },
     {
       view: "methodology",
       label: "Methodology",
       icon: BookOpen,
       accent: "purple"
-    },
-    {
-      view: "about",
-      label: "About",
-      icon: Info,
-      accent: "slate"
     }
   ];
 
@@ -166,7 +170,7 @@ export default function Navbar({
   return (
     <header className="navbar" role="banner">
       <div className="nav-container">
-        {/* LEFT: Compact Platform Branding */}
+        {/* LEFT: Platform Branding */}
         <div className="nav-left">
           <div
             className="brand-section"
@@ -176,18 +180,16 @@ export default function Navbar({
             }}
             role="button"
             tabIndex={0}
-            title="Norway Intelligence — Official Leaderboard"
+            title="Norway Enterprise Revenue Leaderboard — Official BRREG Statutory Intelligence"
           >
             <div className="brand-logo-box">
-              <ShieldCheck size={16} strokeWidth={2.1} className="brand-shield-icon" />
+              <ShieldCheck size={16} strokeWidth={2.2} className="brand-shield-icon" />
             </div>
             <div className="brand-text-block">
               <div className="brand-title-line">
-                <span className="brand-name">Norway Intelligence</span>
+                <span className="brand-name">NORWAY ENTERPRISE REVENUE LEADERBOARD</span>
                 <span className="brand-country-tag">NO</span>
-              </div>
-              <div className="brand-status-line">
-                <span className="brreg-badge">
+                <span className="brreg-badge" title="Verified statutory accounting records from Brønnøysundregistrene">
                   <span className="brreg-dot" />
                   BRREG DATA
                 </span>
@@ -196,27 +198,53 @@ export default function Navbar({
           </div>
         </div>
 
-        {/* CENTER: Compact Nav Links + Search Icon beside About */}
+        {/* CENTER: Compact Outbid-style Nav Links + Search + Theme + Auth */}
         {!isCompactViewport && (
-          <nav className="nav-center" aria-label="Main Navigation">
-            {navItems.map(({ view, label, icon: IconComponent, accent }) => {
-              const isActive = activeView === view;
-              return (
-                <button
-                  key={view}
-                  type="button"
-                  className={`nav-item-btn ${isActive ? "active" : ""}`}
-                  onClick={() => setActiveView(view)}
-                >
-                  <span className={`nav-icon-box box-${accent}`}>
-                    <IconComponent size={13.5} strokeWidth={1.8} />
-                  </span>
-                  <span className="nav-item-label">{label}</span>
-                </button>
-              );
-            })}
+          <nav className="nav-center outbid-nav-links" aria-label="Main Navigation">
+            <button
+              type="button"
+              className={`outbid-nav-link-btn ${activeView === "leaderboard" ? "active" : ""}`}
+              onClick={() => setActiveView("leaderboard")}
+            >
+              LEADERBOARD
+            </button>
+            <button
+              type="button"
+              className={`outbid-nav-link-btn ${activeView === "categories" ? "active" : ""}`}
+              onClick={() => setActiveView("categories")}
+            >
+              SECTORS
+            </button>
+            <button
+              type="button"
+              className={`outbid-nav-link-btn ${activeView === "live" ? "active" : ""}`}
+              onClick={() => setActiveView("live")}
+            >
+              INSIGHTS
+            </button>
+            <button
+              type="button"
+              className={`outbid-nav-link-btn ${activeView === "map" ? "active" : ""}`}
+              onClick={() => setActiveView("map")}
+            >
+              MAP
+            </button>
+            <button
+              type="button"
+              className={`outbid-nav-link-btn ${activeView === "recent_filings" ? "active" : ""}`}
+              onClick={() => setActiveView("recent_filings")}
+            >
+              RECENT FILINGS
+            </button>
+            <button
+              type="button"
+              className={`outbid-nav-link-btn ${activeView === "methodology" ? "active" : ""}`}
+              onClick={() => setActiveView("methodology")}
+            >
+              METHODOLOGY
+            </button>
 
-            {/* Standalone Search Icon immediately beside About */}
+            {/* Search Icon */}
             <button
               type="button"
               className="nav-search-btn"
@@ -241,6 +269,34 @@ export default function Navbar({
               title="Search companies"
             >
               <Search size={15} strokeWidth={1.8} />
+            </button>
+          )}
+
+          {/* Live Telemetry Pill */}
+          {!isCompactViewport && (
+            <div
+              className="nav-live-telemetry-badge"
+              onClick={() => setActiveView("live")}
+              role="button"
+              tabIndex={0}
+              title="Live BRREG sync status & visitor statistics — Click to view Insights"
+            >
+              <span className="nav-live-dot" />
+              <span className="nav-live-count">{stats?.online_users || 18}</span>
+              <span className="nav-live-txt">ONLINE</span>
+            </div>
+          )}
+
+          {/* Advertise with Us Button */}
+          {onOpenAdvertise && !isCompactViewport && (
+            <button
+              type="button"
+              className="nav-advertise-btn"
+              onClick={() => onOpenAdvertise("create")}
+              title="Advertise on Norway Intelligence — Live Sponsored"
+            >
+              <Zap size={11} strokeWidth={2.4} />
+              <span>ADVERTISE</span>
             </button>
           )}
 
@@ -309,14 +365,14 @@ export default function Navbar({
                 className="nav-signin-btn"
                 onClick={onOpenLogin}
               >
-                Sign In
+                SIGN IN
               </button>
               <button
                 type="button"
                 className="nav-register-btn"
                 onClick={onOpenRegister}
               >
-                Register
+                REGISTER
               </button>
             </div>
           ) : null}

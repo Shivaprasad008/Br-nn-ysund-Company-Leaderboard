@@ -8,21 +8,46 @@ const seriesCache = new Map();
  * MicroSvgSparkline — renders a subtle, clean 30x12 SVG polyline from real filing points.
  */
 function MicroSvgSparkline({ points, isUp }) {
-  if (!points || points.length < 2) return null;
-  const min = Math.min(...points);
-  const max = Math.max(...points);
-  const range = max - min || 1;
+  if (!points || points.length === 0) return null;
   const width = 30;
   const height = 12;
   const padding = 1.5;
+  const strokeColor = isUp ? "#16A34A" : "#DC2626";
+
+  if (points.length === 1) {
+    const cy = height / 2;
+    return (
+      <svg
+        className="micro-sparkline-svg"
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        aria-hidden="true"
+      >
+        <line
+          x1={padding}
+          y1={cy}
+          x2={width - padding}
+          y2={cy}
+          stroke={strokeColor}
+          strokeWidth="1.2"
+          strokeDasharray="2,2"
+          opacity="0.6"
+        />
+        <circle cx={width / 2} cy={cy} r="2.2" fill={strokeColor} />
+      </svg>
+    );
+  }
+
+  const min = Math.min(...points);
+  const max = Math.max(...points);
+  const range = max - min || 1;
 
   const coords = points.map((val, idx) => {
     const x = padding + (idx / (points.length - 1)) * (width - 2 * padding);
     const y = height - padding - ((val - min) / range) * (height - 2 * padding);
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
-
-  const strokeColor = isUp ? "#16A34A" : "#DC2626";
 
   return (
     <svg
@@ -123,6 +148,7 @@ export default function CompanySparkline({
 
     return (
       <span className="trend-wrap" title={`Operating margin: ${formatted}`}>
+        <MicroSvgSparkline points={points && points.length ? points : [1]} isUp={isProfitable} />
         <span className={`trend-tag ${isProfitable ? "up" : "down"}`}>
           <span className="trend-arrow">{isProfitable ? "↗" : "↘"}</span>
           <span>{formatted}</span>

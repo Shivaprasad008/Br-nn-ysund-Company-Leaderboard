@@ -65,6 +65,9 @@ def init_db(db_path: Optional[str] = None) -> None:
         period_end TEXT,
         account_type TEXT DEFAULT 'SELSKAP',
         revenue REAL,
+        revenue_nok REAL,
+        exchange_rate_to_nok REAL,
+        exchange_rate_source TEXT,
         operating_profit REAL,
         ordinary_result_before_tax REAL,
         annual_result REAL,
@@ -183,6 +186,7 @@ def init_db(db_path: Optional[str] = None) -> None:
     cur.execute("CREATE INDEX IF NOT EXISTS idx_financial_records_org ON financial_records(org_number);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_financial_records_year ON financial_records(financial_year);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_financial_records_revenue ON financial_records(revenue);")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_financial_records_revenue_nok ON financial_records(revenue_nok);")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_financial_records_status ON financial_records(extraction_status);")
 
     # 5. Full-Text Search Virtual Table (FTS5) for instant Norwegian search

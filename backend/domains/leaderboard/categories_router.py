@@ -29,16 +29,22 @@ def list_categories(db: sqlite3.Connection = Depends(get_db)):
         cur.execute("SELECT COUNT(*) FROM companies WHERE category_id = ?", (cat_id,))
         comp_count = cur.fetchone()[0]
 
-        # Total revenue & top company
+        # Total revenue & top company using normalized NOK
         cur.execute("""
             WITH latest_finances AS (
-                SELECT f.revenue, c.name,
-                       ROW_NUMBER() OVER (PARTITION BY f.org_number ORDER BY f.financial_year DESC, f.revenue DESC) as rn
+                SELECT COALESCE(f.revenue_nok, f.revenue) AS rev_nok, c.name,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY f.org_number
+                           ORDER BY f.financial_year DESC,
+                                    COALESCE(f.revenue_nok, f.revenue) DESC
+                       ) as rn
                 FROM financial_records f
                 JOIN companies c ON c.org_number = f.org_number
-                WHERE c.category_id = ? AND f.revenue IS NOT NULL AND f.revenue > 0
+                WHERE c.category_id = ?
+                  AND COALESCE(f.revenue_nok, f.revenue) > 0
+                  AND COALESCE(f.validation_status, 'verified') NOT IN ('incomparable', 'superseded', 'invalid', 'missing', 'extraction_error')
             )
-            SELECT SUM(revenue), MAX(revenue)
+            SELECT SUM(rev_nok), MAX(rev_nok)
             FROM latest_finances
             WHERE rn = 1
         """, (cat_id,))
@@ -48,15 +54,21 @@ def list_categories(db: sqlite3.Connection = Depends(get_db)):
         # Find top company name
         cur.execute("""
             WITH latest_finances AS (
-                SELECT f.revenue, c.name,
-                       ROW_NUMBER() OVER (PARTITION BY f.org_number ORDER BY f.financial_year DESC, f.revenue DESC) as rn
+                SELECT COALESCE(f.revenue_nok, f.revenue) AS rev_nok, c.name,
+                       ROW_NUMBER() OVER (
+                           PARTITION BY f.org_number
+                           ORDER BY f.financial_year DESC,
+                                    COALESCE(f.revenue_nok, f.revenue) DESC
+                       ) as rn
                 FROM financial_records f
                 JOIN companies c ON c.org_number = f.org_number
-                WHERE c.category_id = ? AND f.revenue IS NOT NULL AND f.revenue > 0
+                WHERE c.category_id = ?
+                  AND COALESCE(f.revenue_nok, f.revenue) > 0
+                  AND COALESCE(f.validation_status, 'verified') NOT IN ('incomparable', 'superseded', 'invalid', 'missing', 'extraction_error')
             )
             SELECT name FROM latest_finances
             WHERE rn = 1
-            ORDER BY revenue DESC
+            ORDER BY rev_nok DESC
             LIMIT 1
         """, (cat_id,))
         top_comp = cur.fetchone()
@@ -90,25 +102,37 @@ def get_category(category_id: str, db: sqlite3.Connection = Depends(get_db)):
 
     cur.execute("""
         WITH latest_finances AS (
-            SELECT f.revenue, c.name,
-                   ROW_NUMBER() OVER (PARTITION BY f.org_number ORDER BY f.financial_year DESC, f.revenue DESC) as rn
+            SELECT COALESCE(f.revenue_nok, f.revenue) AS rev_nok, c.name,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY f.org_number
+                       ORDER BY f.financial_year DESC,
+                                COALESCE(f.revenue_nok, f.revenue) DESC
+                   ) as rn
             FROM financial_records f
             JOIN companies c ON c.org_number = f.org_number
-            WHERE c.category_id = ? AND f.revenue IS NOT NULL AND f.revenue > 0
+            WHERE c.category_id = ?
+              AND COALESCE(f.revenue_nok, f.revenue) > 0
+              AND COALESCE(f.validation_status, 'verified') NOT IN ('incomparable', 'superseded', 'invalid', 'missing', 'extraction_error')
         )
-        SELECT SUM(revenue) FROM latest_finances WHERE rn = 1
+        SELECT SUM(rev_nok) FROM latest_finances WHERE rn = 1
     """, (cat["id"],))
     tot_rev = cur.fetchone()[0] or 0.0
 
     cur.execute("""
         WITH latest_finances AS (
-            SELECT f.revenue, c.name,
-                   ROW_NUMBER() OVER (PARTITION BY f.org_number ORDER BY f.financial_year DESC, f.revenue DESC) as rn
+            SELECT COALESCE(f.revenue_nok, f.revenue) AS rev_nok, c.name,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY f.org_number
+                       ORDER BY f.financial_year DESC,
+                                COALESCE(f.revenue_nok, f.revenue) DESC
+                   ) as rn
             FROM financial_records f
             JOIN companies c ON c.org_number = f.org_number
-            WHERE c.category_id = ? AND f.revenue IS NOT NULL AND f.revenue > 0
+            WHERE c.category_id = ?
+              AND COALESCE(f.revenue_nok, f.revenue) > 0
+              AND COALESCE(f.validation_status, 'verified') NOT IN ('incomparable', 'superseded', 'invalid', 'missing', 'extraction_error')
         )
-        SELECT name FROM latest_finances WHERE rn = 1 ORDER BY revenue DESC LIMIT 1
+        SELECT name FROM latest_finances WHERE rn = 1 ORDER BY rev_nok DESC LIMIT 1
     """, (cat["id"],))
     top_comp = cur.fetchone()
 

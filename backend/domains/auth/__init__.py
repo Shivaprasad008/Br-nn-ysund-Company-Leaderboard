@@ -4,7 +4,9 @@ from backend.domains.auth.repository import init_auth_tables
 from backend.domains.auth.security import hash_password, verify_password, generate_session_token
 from backend.domains.auth.schemas import (
     RegisterRequest, LoginRequest, ForgotPasswordRequest,
-    UserProfileResponse, AuthSuccessResponse
+    VerifyEmailRequest, ResendOTPRequest,
+    UserProfileResponse, AuthSuccessResponse,
+    RegisterPendingResponse, VerifyEmailSuccessResponse
 )
 
 __all__ = [
@@ -17,6 +19,10 @@ __all__ = [
     "RegisterRequest",
     "LoginRequest",
     "ForgotPasswordRequest",
+    "VerifyEmailRequest",
+    "ResendOTPRequest",
     "UserProfileResponse",
     "AuthSuccessResponse",
+    "RegisterPendingResponse",
+    "VerifyEmailSuccessResponse",
 ]

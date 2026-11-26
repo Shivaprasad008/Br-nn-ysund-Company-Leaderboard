@@ -104,7 +104,12 @@ export default function PerformanceFlow({ items = [], onSelectCompany }) {
       </div>
 
       {/* 2. Continuous Horizontal Live Ticker Strip */}
-      <div className="perf-flow-container" ref={scrollWrapRef}>
+      <div
+        className="perf-flow-container"
+        ref={scrollWrapRef}
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+      >
         <div className={`perf-flow-track ${isPaused ? "paused" : ""}`}>
           {loopItems.map((company, index) => {
             const rawRank = company.rank || (index % flowItems.length) + 1;
@@ -128,10 +133,10 @@ export default function PerformanceFlow({ items = [], onSelectCompany }) {
                 onClick={() => onSelectCompany(company.org_number)}
                 role="button"
                 tabIndex={0}
-                title={`${company.name} — Click to view enterprise profile`}
+                title={`${company.name} (${rankFormatted}) — Click to view enterprise profile`}
               >
-                {/* Row 1: Rank · [Initials] · Name · Revenue */}
-                <div className="perf-ticker-row-main">
+                {/* Header: Rank + Avatar + Name */}
+                <div className="perf-ticker-top">
                   <span className="perf-ticker-rank font-mono">{rankFormatted}</span>
                   <span
                     className="perf-ticker-badge"
@@ -146,29 +151,18 @@ export default function PerformanceFlow({ items = [], onSelectCompany }) {
                   <span className="perf-ticker-name" title={company.name}>
                     {company.name}
                   </span>
-                  <span className="perf-ticker-rev font-mono">
-                    {revFormatted}
-                  </span>
                 </div>
 
-                {/* Row 2: Fiscal Year · Growth % · Operating Profit */}
-                <div className="perf-ticker-row-sub font-mono">
-                  <span className="perf-ticker-fy">FY {company.financial_year || "2025"}</span>
+                {/* Metrics: Revenue + FY & Margin */}
+                <div className="perf-ticker-bottom font-mono">
+                  <span className="perf-ticker-rev">{revFormatted}</span>
                   <span className="perf-ticker-sep">·</span>
-
-                  {hasMargin ? (
-                    <span className={`perf-ticker-growth ${isMarginPos ? "pos" : "neg"}`}>
-                      {isMarginPos ? "↗ +" : "↘ "}{Math.abs(company.operating_margin_pct)}%
-                    </span>
-                  ) : (
-                    <span className="perf-ticker-growth muted">—</span>
-                  )}
-
-                  {hasProfit && (
+                  <span className="perf-ticker-fy">FY{company.financial_year || "25"}</span>
+                  {hasMargin && (
                     <>
                       <span className="perf-ticker-sep">·</span>
-                      <span className={`perf-ticker-profit ${isProfitable ? "pos" : "neg"}`}>
-                        {isProfitable ? "+" : "-"}{profitFormatted}
+                      <span className={`perf-ticker-growth ${isMarginPos ? "pos" : "neg"}`}>
+                        {isMarginPos ? "+" : ""}{Number(company.operating_margin_pct).toFixed(1)}%
                       </span>
                     </>
                   )}

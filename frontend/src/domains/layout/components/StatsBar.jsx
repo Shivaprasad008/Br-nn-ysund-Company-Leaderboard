@@ -36,7 +36,7 @@ export default function StatsBar({ stats, onSelectCompany }) {
           <span className="stats-value font-mono">{companiesCount}</span>
         </div>
 
-        <span className="stats-divider" aria-hidden="true">│</span>
+        <span className="stats-divider-line" aria-hidden="true" />
 
         {/* Metric 2: Financial Filings */}
         <div className="stats-bar-item">
@@ -45,7 +45,7 @@ export default function StatsBar({ stats, onSelectCompany }) {
           <span className="stats-value font-mono">{filingsCount}</span>
         </div>
 
-        <span className="stats-divider" aria-hidden="true">│</span>
+        <span className="stats-divider-line" aria-hidden="true" />
 
         {/* Metric 3: Combined Revenue */}
         <div className="stats-bar-item">
@@ -54,7 +54,7 @@ export default function StatsBar({ stats, onSelectCompany }) {
           <span className="stats-value font-mono stats-rev-accent">{revenueStr}</span>
         </div>
 
-        <span className="stats-divider" aria-hidden="true">│</span>
+        <span className="stats-divider-line" aria-hidden="true" />
 
         {/* Metric 4: Latest FY */}
         <div className="stats-bar-item">
@@ -63,7 +63,7 @@ export default function StatsBar({ stats, onSelectCompany }) {
           <span className="stats-value font-mono">{latestYear}</span>
         </div>
 
-        <span className="stats-divider" aria-hidden="true">│</span>
+        <span className="stats-divider-line" aria-hidden="true" />
 
         {/* Metric 5: #1 Company */}
         <div 
@@ -76,7 +76,7 @@ export default function StatsBar({ stats, onSelectCompany }) {
           <Trophy size={12} aria-hidden="true" className="stats-icon text-amber" />
           <span className="stats-label">#1</span>
           <span className="stats-top-name">{topCompany.name}</span>
-          <ChevronRight size={10} aria-hidden="true" className="stats-top-arrow" />
+          <ChevronRight size={11} aria-hidden="true" className="stats-top-arrow" />
         </div>
       </div>
     </div>

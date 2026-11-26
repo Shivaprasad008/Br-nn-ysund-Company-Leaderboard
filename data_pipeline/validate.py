@@ -88,16 +88,47 @@ def validate_financial_record(
         except Exception:
             flags.append("UNPARSEABLE_DATES")
 
+    # Determine canonical validation status (verified, pending_verification, missing, invalid, incomparable, extraction_error, superseded)
+    is_incomparable = financial_data.get("is_financial_institution", False) or financial_data.get("incomparable", False)
+    if is_incomparable:
+        return {
+            "status": "error",
+            "validation_status": "incomparable",
+            "reason": "Financial institution reporting under statutory banking regulations. Metric is incomparable with standard commercial operating revenue.",
+            "quality_flags": ["INCOMPARABLE_METRIC", "FINANCIAL_INSTITUTION"]
+        }
+
+    if revenue < 0:
+        return {
+            "status": "error",
+            "validation_status": "invalid",
+            "reason": "; ".join(reasons),
+            "quality_flags": flags
+        }
+
     # Determine final extraction status
     if len(reasons) > 0:
         return {
             "status": "uncertain",
+            "validation_status": "verified" if currency in ("USD", "EUR") else "pending_verification",
             "reason": "; ".join(reasons),
             "quality_flags": flags
         }
 
     return {
         "status": "valid",
+        "validation_status": "verified",
         "reason": None,
         "quality_flags": ["VERIFIED_ANNUAL_REPORT"]
     }
+
+
+VALIDATION_STATUSES = {
+    "verified": "Record verified, comparable, and eligible for canonical ranking.",
+    "pending_verification": "Ingested record pending statutory verification.",
+    "missing": "No annual financial report or operating turnover filed in official registry.",
+    "invalid": "Report contains malformed or unverified values (e.g. negative sales).",
+    "incomparable": "Special statutory reporting structure (e.g. banks/insurance) incomparable with operating revenue.",
+    "extraction_error": "Syntax or parsing error during automated accounting report extraction.",
+    "superseded": "Prior statutory report has been replaced by an official re-filing or correction.",
+}

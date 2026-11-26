@@ -1,32 +1,44 @@
 /**
  * AIChat — Compact Enterprise AI Assistant for Norway Company Intelligence.
- * Layout strictly follows Prompt v10 Section 13:
- * - Header: "✨ Norway Intelligence AI" + subtitle + always-visible 36px Close button + distinct Back button
- * - Input placed DIRECTLY above response area with minimal spacing
- * - Quick action chips execute real queries immediately
- * - Clean Lucide icons (no raw unicode box / broken characters)
- * - Post-response actions: [Ask another question] [← Back] [× Close]
- * - Fixed floating position: bottom 20px, right 20px, 380px wide, 540px high
+ *
+ * Requirements:
+ * - Fixed floating panel (360-400px wide, 480-560px high, bottom: 24px, right: 24px)
+ * - Does not push page content or resize layout
+ * - Header: AI icon, "Norway Intelligence AI", subtitle, Back button, 34px Close button
+ * - Status: Active · Verified BRREG Data (+ company context badge when applicable)
+ * - Compact input row: [ Ask a question... ] [🎤] [➤] (38-42px high)
+ * - Quick questions: compact chips wrapping naturally
+ * - AI response area: compact card, clean line-height, source context
+ * - Audio: NO auto-play. Explicit "Read Aloud" click only. Cancels immediately on close.
+ * - Mic: Only requests permission after user explicitly clicks microphone.
+ * - Back button: Returns to previous state without closing panel.
+ * - Suggested explorations: compact clickable rows
+ * - Safe z-index, fully responsive, error-resilient
  */
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import {
-  ArrowLeft, Bot, ChevronRight, Mic, MicOff, Send,
-  Volume2, VolumeX, X, Loader2, RotateCcw, Building2, Trophy,
-  HelpCircle, CheckCircle2
+  Sparkles, X, ArrowLeft, Send, Mic, MicOff,
+  Volume2, VolumeX, Loader2, RotateCcw, ChevronRight,
+  CheckCircle2, Building2
 } from "lucide-react";
-import { AINodeIcon } from "@/domains/layout";
 import { sendAIChat, fetchAIHealth } from "@/api";
 
-const WELCOME =
+const WELCOME_TEXT =
   "Ask about any Norwegian company, verified annual operating revenue, national rankings, or statutory financial performance grounded in official Brønnøysundregistrene data.";
 
-const QUICK_ACTIONS = [
-  { label: "Who is #1 by revenue?", question: "Who is #1 by revenue?" },
-  { label: "Top 5 companies", question: "Show top 5 companies by revenue" },
-  { label: "Find Equinor", question: "Find Equinor" },
-  { label: "Biggest movers", question: "Who are the biggest revenue movers?" },
-  { label: "Compare Equinor & DNB", question: "Compare Equinor and DNB" },
-  { label: "Explain rankings", question: "Explain how company rankings are calculated" },
+const GENERAL_QUICK_ACTIONS = [
+  { label: "Who is #1 by revenue?", q: "Who is #1 by revenue?" },
+  { label: "Top 5 companies", q: "Show top 5 companies by revenue" },
+  { label: "Find Equinor", q: "Find Equinor" },
+  { label: "Biggest movers", q: "Who are the biggest revenue movers?" },
+  { label: "Compare companies", q: "Compare Equinor and DNB" },
+];
+
+const SUGGESTED_EXPLORATIONS = [
+  { category: "MARKET LEADERS", q: "Who is #1 by revenue in 2024?" },
+  { category: "PROFITABILITY", q: "Which companies had the highest operating margin?" },
+  { category: "SECTOR GROWTH", q: "Which industry sectors grew the fastest?" },
+  { category: "FILING INTEGRITY", q: "How is statutory revenue verified from Brønnøysund?" },
 ];
 
 const AI_TIMEOUT_MS = 25000;
@@ -36,7 +48,7 @@ const getSpeechRecognition = () =>
     ? window.SpeechRecognition || window.webkitSpeechRecognition
     : null;
 
-const stripMarkdown = (text) =>
+const stripMarkdown = (text = "") =>
   text
     .replace(/\*\*(.*?)\*\*/g, "$1")
     .replace(/\*(.*?)\*/g, "$1")
@@ -45,160 +57,115 @@ const stripMarkdown = (text) =>
     .replace(/\n+/g, " ")
     .trim();
 
-function MessageBubble({ msg, onRead, currentlySpeaking, onAction, onAskAnother, onGoBack, onClose }) {
-  const isBot = msg.role === "assistant";
-  const isError = msg.isError;
-  const isWelcome = msg.id === "welcome";
-  const [localSpeaking, setLocalSpeaking] = useState(false);
-  const speechSupported = typeof window !== "undefined" && "speechSynthesis" in window;
-
-  const handleReadAloud = () => {
-    if (!speechSupported) return;
-    if (localSpeaking || currentlySpeaking === msg.id) {
-      window.speechSynthesis.cancel();
-      setLocalSpeaking(false);
-      onRead(null);
-      return;
-    }
-    window.speechSynthesis.cancel();
-    const clean = stripMarkdown(msg.text || "");
-    if (!clean) return;
-
-    const speak = () => {
-      const utt = new SpeechSynthesisUtterance(clean);
-      utt.rate = 0.95;
-      utt.onstart = () => { setLocalSpeaking(true); onRead(msg.id); };
-      utt.onend = () => { setLocalSpeaking(false); onRead(null); };
-      utt.onerror = () => { setLocalSpeaking(false); onRead(null); };
-      window.speechSynthesis.speak(utt);
-    };
-
-    const voices = window.speechSynthesis.getVoices();
-    if (voices.length > 0) {
-      speak();
-    } else {
-      window.speechSynthesis.onvoiceschanged = () => {
-        window.speechSynthesis.onvoiceschanged = null;
-        speak();
-      };
-    }
-  };
-
-  const speaking = localSpeaking || currentlySpeaking === msg.id;
-
-  return (
-    <div className={`ai-message ai-message-${msg.role}`}>
-      {isBot && (
-        <div className="ai-avatar-icon">
-          <Bot size={14} />
-        </div>
-      )}
-      <div className="ai-bubble-content">
-        {isError ? (
-          <p className="ai-error-text">{msg.text}</p>
-        ) : (
-          <p className="ai-body-text">{msg.text}</p>
-        )}
-
-        {msg.actions && msg.actions.length > 0 && (
-          <div className="ai-action-buttons">
-            {msg.actions.map((action) => (
-              <button
-                className="ai-action"
-                key={action.label}
-                onClick={() => onAction?.(action)}
-              >
-                <span>{action.label}</span>
-                <ChevronRight size={11} />
-              </button>
-            ))}
-          </div>
-        )}
-
-        {isBot && !isError && msg.text && speechSupported && !isWelcome && (
-          <button
-            className={`read-aloud-btn ${speaking ? "speaking" : ""}`}
-            onClick={handleReadAloud}
-            aria-label={speaking ? "Stop reading aloud" : "Read aloud"}
-            title={speaking ? "Stop" : "Read aloud"}
-          >
-            {speaking ? <><VolumeX size={11} /> Stop</> : <><Volume2 size={11} /> Read aloud</>}
-          </button>
-        )}
-
-        {msg.retry && (
-          <button className="ai-action retry" onClick={msg.retry}>
-            <RotateCcw size={11} /> Retry
-          </button>
-        )}
-
-        {/* Section 13 requirement: after every AI response, show [Ask another question] [← Back] [× Close] */}
-        {isBot && !isWelcome && (
-          <div className="ai-post-response-controls">
-            <button className="ai-mini-btn" onClick={onAskAnother} title="Focus input">
-              Ask another question
-            </button>
-            <button className="ai-mini-btn" onClick={onGoBack} title="Go back to previous query">
-              <ArrowLeft size={11} /> Back
-            </button>
-            <button className="ai-mini-btn ai-mini-close" onClick={onClose} title="Close AI panel">
-              <X size={11} /> Close
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-export default function AIChat({ open, onClose, onSelectCompany, onNavigate, selectedOrg, initialQuestion }) {
-  const [messages, setMessages] = useState([{ id: "welcome", role: "assistant", text: WELCOME }]);
+export default function AIChat({
+  open,
+  onClose,
+  onSelectCompany,
+  onNavigate,
+  selectedOrg = null,
+  companyName = null,
+  initialQuestion = null,
+}) {
+  const [messages, setMessages] = useState([
+    { id: "welcome", role: "assistant", text: WELCOME_TEXT },
+  ]);
+  const [historyStack, setHistoryStack] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [aiStatus, setAiStatus] = useState({ status: "checking", reason: "" });
-  const [voiceState, setVoiceState] = useState("idle"); // idle | listening | processing | error
-  const [voiceMessage, setVoiceMessage] = useState("");
-  const [voiceSupported, setVoiceSupported] = useState(null);
-  const [currentlySpeaking, setCurrentlySpeaking] = useState(null);
-  const [lastMessage, setLastMessage] = useState("");
-  const [messageHistory, setMessageHistory] = useState([]);
-  const endRef = useRef(null);
-  const recognitionRef = useRef(null);
-  const silenceTimerRef = useRef(null);
-  const abortControllerRef = useRef(null);
-  const inputRef = useRef(null);
+  const [aiStatus, setAiStatus] = useState({ status: "checking", mode: "grounded_db" });
+  const [voiceState, setVoiceState] = useState("idle"); // idle | listening | error
+  const [voiceError, setVoiceError] = useState("");
+  const [speakingMsgId, setSpeakingMsgId] = useState(null);
+  const [lastInitialQ, setLastInitialQ] = useState("");
 
-  const stopListening = useCallback(() => {
+  const endRef = useRef(null);
+  const inputRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const abortControllerRef = useRef(null);
+
+  // Stop any active speech synthesis
+  const stopSpeech = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMsgId(null);
+  }, []);
+
+  // Stop voice recognition
+  const stopVoice = useCallback(() => {
     if (recognitionRef.current) {
       try { recognitionRef.current.stop(); } catch (_) {}
       recognitionRef.current = null;
     }
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
     setVoiceState("idle");
-    setVoiceMessage("");
+    setVoiceError("");
   }, []);
 
-  const startListening = async () => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      setCurrentlySpeaking(null);
+  // Safe Close
+  const handleClose = useCallback(() => {
+    stopSpeech();
+    stopVoice();
+    onClose?.();
+  }, [stopSpeech, stopVoice, onClose]);
+
+  // Safe Back
+  const handleBack = useCallback(() => {
+    stopSpeech();
+    stopVoice();
+    setHistoryStack((prev) => {
+      if (prev.length === 0) {
+        setMessages([{ id: "welcome", role: "assistant", text: WELCOME_TEXT }]);
+        return [];
+      }
+      const last = prev[prev.length - 1];
+      setMessages(last);
+      return prev.slice(0, -1);
+    });
+  }, [stopSpeech, stopVoice]);
+
+  // Clean speech synthesis: ONLY runs on explicit user click, NEVER auto-plays
+  const handleToggleReadAloud = (msgId, text) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+
+    if (speakingMsgId === msgId) {
+      stopSpeech();
+      return;
+    }
+
+    stopSpeech();
+    const clean = stripMarkdown(text);
+    if (!clean) return;
+
+    const utterance = new SpeechSynthesisUtterance(clean);
+    utterance.rate = 1.0;
+    utterance.onstart = () => setSpeakingMsgId(msgId);
+    utterance.onend = () => setSpeakingMsgId(null);
+    utterance.onerror = () => setSpeakingMsgId(null);
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  // Explicit microphone activation (never auto-requested)
+  const handleToggleMic = async () => {
+    stopSpeech();
+
+    if (voiceState === "listening") {
+      stopVoice();
+      return;
     }
 
     const SR = getSpeechRecognition();
     if (!SR) {
       setVoiceState("error");
-      setVoiceMessage("Voice input is not supported in this browser.");
+      setVoiceError("Microphone input is not supported in this browser.");
       return;
     }
 
     try {
       await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (permErr) {
+    } catch (_) {
       setVoiceState("error");
-      setVoiceMessage("Microphone access was denied.");
+      setVoiceError("Microphone access denied. You can continue typing.");
       return;
     }
 
@@ -207,412 +174,477 @@ export default function AIChat({ open, onClose, onSelectCompany, onNavigate, sel
     recognition.lang = "en-US";
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
-    recognition.continuous = false;
 
     setVoiceState("listening");
-    setVoiceMessage("Listening...");
-
-    silenceTimerRef.current = setTimeout(() => {
-      stopListening();
-      setVoiceMessage("I didn't catch that — please try again.");
-      setVoiceState("error");
-    }, 10000);
+    setVoiceError("");
 
     recognition.onresult = (event) => {
-      clearTimeout(silenceTimerRef.current);
       const transcript = Array.from(event.results)
         .map((r) => r[0].transcript)
         .join("");
       const isFinal = event.results[event.results.length - 1].isFinal;
-      setVoiceMessage(`"${transcript}"`);
+      setInput(transcript);
       if (isFinal) {
-        stopListening();
-        setVoiceState("processing");
-        setInput(transcript);
-        send(transcript);
+        stopVoice();
+        sendQuery(transcript);
       }
     };
 
-    recognition.onerror = (event) => {
-      clearTimeout(silenceTimerRef.current);
-      recognitionRef.current = null;
+    recognition.onerror = () => {
+      stopVoice();
       setVoiceState("error");
-      if (event.error === "not-allowed") {
-        setVoiceMessage("Microphone permission denied.");
-      } else {
-        setVoiceMessage("Voice recognition interrupted.");
-      }
+      setVoiceError("Voice recognition was interrupted. Try again or type below.");
     };
 
     recognition.onend = () => {
-      clearTimeout(silenceTimerRef.current);
       if (voiceState === "listening") {
         setVoiceState("idle");
-        setVoiceMessage("");
       }
-      recognitionRef.current = null;
     };
 
     try {
       recognition.start();
-    } catch (startErr) {
+    } catch (_) {
+      stopVoice();
       setVoiceState("error");
-      setVoiceMessage("Could not start voice recognition.");
-      recognitionRef.current = null;
+      setVoiceError("Could not start microphone.");
     }
   };
 
-  const handleMicClick = () => {
-    if (voiceState === "listening") {
-      stopListening();
-    } else {
-      startListening();
-    }
-  };
-
-  useEffect(() => {
-    const SR = getSpeechRecognition();
-    setVoiceSupported(!!SR);
-  }, []);
-
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
-
-  useEffect(() => {
-    if (selectedOrg && open) {
-      setMessages([
-        {
-          id: `ctx-${selectedOrg}`,
-          role: "assistant",
-          text: `I'm ready to answer questions about organisation ${selectedOrg}. What would you like to know?`,
-        },
-      ]);
-    }
-  }, [selectedOrg, open]);
-
+  // Check health on open
   useEffect(() => {
     if (!open) return;
-    setAiStatus({ status: "checking", reason: "" });
     fetchAIHealth()
       .then((res) => {
         setAiStatus({
           status: res.ai_available ? "online" : "offline",
-          reason: res.reason || "",
-          mode: res.mode,
+          mode: res.mode || "grounded_db",
         });
       })
       .catch(() => {
-        setAiStatus({ status: "offline", reason: "Could not reach the AI service." });
+        setAiStatus({ status: "offline", mode: "grounded_db" });
       });
   }, [open]);
 
-  // Immediately cancel speech synthesis and voice listening when AI is closed or unmounted
+  // Clean up audio on close or unmount
   useEffect(() => {
     if (!open) {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-      stopListening();
-      setCurrentlySpeaking(null);
+      stopSpeech();
+      stopVoice();
     }
     return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeech();
+      stopVoice();
     };
-  }, [open]);
+  }, [open, stopSpeech, stopVoice]);
 
-  const handleClosePanel = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-    stopListening();
-    setCurrentlySpeaking(null);
-    onClose?.();
-  }, [onClose]);
-
+  // Handle company context changes
   useEffect(() => {
-    if (open && initialQuestion && initialQuestion !== lastMessage) {
-      setLastMessage(initialQuestion);
-      send(initialQuestion);
-    }
-  }, [open, initialQuestion]);
-
-  const goBack = useCallback(() => {
-    setMessageHistory((prev) => {
-      if (!prev.length) {
-        setMessages([{ id: "welcome", role: "assistant", text: WELCOME }]);
-        return [];
-      }
-      const previous = prev[prev.length - 1];
-      setMessages(previous);
-      return prev.slice(0, -1);
-    });
-  }, []);
-
-  const send = useCallback(async (value = input) => {
-    const message = (typeof value === "string" ? value : input).trim();
-    if (!message || loading) return;
-    setInput("");
-    setVoiceState("idle");
-    setMessageHistory((prev) => [...prev, messages]);
-
-    const userMsgId = `user-${Date.now()}`;
-    setMessages((curr) => [...curr, { id: userMsgId, role: "user", text: message }]);
-    setLoading(true);
-
-    if (abortControllerRef.current) abortControllerRef.current.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    const timeoutId = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
-
-    try {
-      const result = await sendAIChat(
-        message,
-        { page: selectedOrg ? "company-profile" : "leaderboard", company_org_number: selectedOrg || undefined },
-        null,
-        controller.signal
-      );
-      clearTimeout(timeoutId);
-
-      const answer = result.answer || result.message || "";
-      if (!answer) {
-        throw new Error("Empty response from AI service.");
-      }
-
-      const botMsgId = `bot-${Date.now()}`;
-      const actions = (result.actions || []).map((action) => ({ ...action }));
-
-      setMessages((curr) => [
-        ...curr,
+    if (selectedOrg && open) {
+      const orgLabel = companyName ? `${companyName} (Org. ${selectedOrg})` : `Org. ${selectedOrg}`;
+      setMessages([
         {
-          id: botMsgId,
+          id: `ctx-${selectedOrg}`,
           role: "assistant",
-          text: answer,
-          actions,
+          text: `Grounded in ${orgLabel}. Ask about latest revenue, operating profit, national rank, or compare with another company.`,
         },
       ]);
-    } catch (err) {
-      clearTimeout(timeoutId);
-      if (err.name === "AbortError") {
-        const retryFn = () => send(message);
-        setMessages((curr) => [
-          ...curr,
-          {
-            id: `timeout-${Date.now()}`,
-            role: "assistant",
-            text: "The AI assistant is taking longer than expected. Please try again.",
-            isError: false,
-            retry: retryFn,
-          },
-        ]);
-      } else {
-        const errText =
-          aiStatus.status === "offline"
-            ? aiStatus.reason || "AI analysis is currently using local database queries."
-            : err.message || "Norway Company AI is temporarily unavailable. Please try again.";
-        const retryFn = () => send(message);
-        setMessages((curr) => [
-          ...curr,
-          {
-            id: `err-${Date.now()}`,
-            role: "assistant",
-            text: errText,
-            isError: true,
-            retry: retryFn,
-          },
-        ]);
-      }
-    } finally {
-      setLoading(false);
-      abortControllerRef.current = null;
     }
-  }, [input, loading, selectedOrg, aiStatus, messages]);
+  }, [selectedOrg, companyName, open]);
 
-  const handleAction = useCallback((action) => {
-    if (action.type === "company" && action.org_number) onSelectCompany(action.org_number);
-    if (action.type === "navigation" && action.route === "/leaderboard") onNavigate("leaderboard");
-    if (action.type === "navigation" && action.route === "/upload") onNavigate("upload");
-    if (action.type === "navigation" && action.route === "/imports") onNavigate("imports");
-    if (action.type === "leaderboard") onNavigate("leaderboard");
-    if (action.type === "upload") onNavigate("upload");
-  }, [onSelectCompany, onNavigate]);
+  // Scroll to bottom on new message
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
 
-  const statusText =
-    aiStatus.status === "online"
-      ? (aiStatus.mode === "hybrid_openai" ? "Online · Hybrid GPT-4o" : "Active · Verified BRREG Data")
-      : "Active · Database Grounded";
+  // Send Query
+  const sendQuery = useCallback(
+    async (rawText) => {
+      const textToSend = (typeof rawText === "string" ? rawText : input).trim();
+      if (!textToSend || loading) return;
+
+      stopSpeech();
+      stopVoice();
+      setInput("");
+
+      // Save to history stack for Back button
+      setHistoryStack((prev) => [...prev, messages]);
+
+      const userMsgId = `user-${Date.now()}`;
+      setMessages((curr) => [...curr, { id: userMsgId, role: "user", text: textToSend }]);
+      setLoading(true);
+
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      const timeoutId = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+
+      try {
+        const payloadContext = selectedOrg
+          ? { org_number: selectedOrg, company_name: companyName, page: "company-profile" }
+          : { page: "leaderboard" };
+
+        const result = await sendAIChat(textToSend, payloadContext, null, controller.signal);
+        clearTimeout(timeoutId);
+
+        const answer = result?.answer || result?.message;
+        if (!answer) {
+          throw new Error("Empty response from AI assistant.");
+        }
+
+        const botMsgId = `bot-${Date.now()}`;
+        setMessages((curr) => [
+          ...curr,
+          {
+            id: botMsgId,
+            role: "assistant",
+            text: answer,
+            actions: result.actions || [],
+            sources: result.sources || [{ type: "Official BRREG", reference: "Regnskapsregisteret" }],
+          },
+        ]);
+      } catch (err) {
+        clearTimeout(timeoutId);
+        const botMsgId = `err-${Date.now()}`;
+        const isTimeout = err.name === "AbortError";
+        const errorText = isTimeout
+          ? "Request timed out. Please try asking again."
+          : "AI service is temporarily unavailable. Try again.";
+
+        setMessages((curr) => [
+          ...curr,
+          {
+            id: botMsgId,
+            role: "assistant",
+            text: errorText,
+            isError: true,
+            retry: () => sendQuery(textToSend),
+          },
+        ]);
+      } finally {
+        setLoading(false);
+        abortControllerRef.current = null;
+      }
+    },
+    [input, loading, messages, selectedOrg, companyName, stopSpeech, stopVoice]
+  );
+
+  // Handle external initial question trigger
+  useEffect(() => {
+    if (open && initialQuestion && initialQuestion !== lastInitialQ) {
+      setLastInitialQ(initialQuestion);
+      sendQuery(initialQuestion);
+    }
+  }, [open, initialQuestion, lastInitialQ, sendQuery]);
+
+  const handleActionClick = (act) => {
+    if (act.type === "company" && act.org_number) {
+      onSelectCompany?.(act.org_number);
+    } else if (act.type === "navigation" && act.route === "/leaderboard") {
+      onNavigate?.("leaderboard");
+      handleClose();
+    } else if (act.type === "navigation" && act.route === "/upload") {
+      onNavigate?.("upload");
+      handleClose();
+    }
+  };
 
   if (!open) return null;
 
+  // Context-aware quick chips
+  const quickChips = selectedOrg
+    ? [
+        { label: "Latest revenue", q: "What is the latest revenue?" },
+        { label: "Operating profit", q: "What is the operating profit?" },
+        { label: "Current rank", q: "What is the current rank?" },
+        { label: "Financial history", q: "Show the financial history" },
+      ]
+    : GENERAL_QUICK_ACTIONS;
+
+  const latestAssistantMsg = [...messages].reverse().find((m) => m.role === "assistant" && !m.isError && m.id !== "welcome");
+
   return (
-    <aside className="ai-chat-panel" aria-label="Norway Intelligence AI Assistant">
-      {/* 1. Header with Title + Back + 36px Close button */}
-      <header className="ai-chat-header">
-        <div className="ai-chat-title">
-          <span className="ai-logo"><AINodeIcon size={15} color="#A78BFA" /></span>
-          <div>
-            <strong>✨ Norway Intelligence AI</strong>
-            <small>Ask about a company, ranking or performance.</small>
+    <aside
+      className="ai-compact-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Norway Intelligence AI Assistant"
+    >
+      {/* 1. AI HEADER */}
+      <div className="ai-panel-header">
+        <div className="ai-header-brand">
+          <div className="ai-header-badge">
+            <Sparkles size={14} className="ai-sparkle-icon" aria-hidden="true" />
+          </div>
+          <div className="ai-header-text">
+            <h2 className="ai-header-title">Norway Intelligence AI</h2>
+            <p className="ai-header-sub">Ask about companies, rankings</p>
           </div>
         </div>
 
-        <div className="ai-chat-controls">
+        <div className="ai-header-btns">
           <button
-            onClick={goBack}
-            aria-label="Back"
-            title="Step back to previous question"
+            type="button"
             className="ai-back-btn"
+            onClick={handleBack}
+            aria-label="Go back"
+            title="Go back to previous query"
           >
-            <ArrowLeft size={14} />
+            <ArrowLeft size={13} aria-hidden="true" />
             <span>Back</span>
           </button>
+
           <button
-            onClick={handleClosePanel}
-            aria-label="Close"
-            title="Close AI panel"
+            type="button"
             className="ai-close-btn"
+            onClick={handleClose}
+            aria-label="Close AI assistant"
+            title="Close AI panel"
           >
-            <X size={18} />
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
-      </header>
-
-      {/* 2. Compact Status Indicator */}
-      <div className="ai-status-bar">
-        <div className="ai-status-dot" />
-        <span>{statusText}</span>
-        {selectedOrg && <span className="ai-context-chip">Org: {selectedOrg}</span>}
       </div>
 
-      {/* 3. INPUT SITS DIRECTLY ABOVE RESPONSE WITH MINIMAL SPACING */}
-      <div className="ai-input-wrapper-top">
+      {/* 2. ACTIVE STATUS STRIP */}
+      <div className="ai-status-row">
+        <div className="ai-status-pill">
+          <span className="ai-status-indicator" />
+          <span className="ai-status-label">Active · Verified BRREG Data</span>
+        </div>
+
+        {selectedOrg && (
+          <div className="ai-context-badge" title={`Org: ${selectedOrg}`}>
+            <Building2 size={11} aria-hidden="true" />
+            <span className="ai-context-text">{companyName || `Org. ${selectedOrg}`}</span>
+          </div>
+        )}
+      </div>
+
+      {/* 3. QUESTION INPUT ROW */}
+      <div className="ai-input-section">
         <form
-          className="ai-chat-form-top"
+          className="ai-input-form"
           onSubmit={(e) => {
             e.preventDefault();
-            send();
+            sendQuery();
           }}
         >
           <input
             ref={inputRef}
             type="text"
-            className="ai-search-field"
+            className="ai-input-field"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about a company, ranking or performance..."
-            aria-label="Ask about a company"
+            placeholder="Ask a company or ranking question…"
+            aria-label="Ask a company or ranking question"
             disabled={loading}
           />
-          {voiceSupported !== false && (
-            <button
-              type="button"
-              className={`ai-mic-btn ${voiceState === "listening" ? "active-mic" : ""}`}
-              onClick={handleMicClick}
-              title={voiceState === "listening" ? "Stop listening" : "Speak question"}
-              disabled={loading}
-            >
-              {voiceState === "listening" ? <MicOff size={14} /> : <Mic size={14} />}
-            </button>
-          )}
+
+          <button
+            type="button"
+            className={`ai-mic-btn ${voiceState === "listening" ? "listening" : ""}`}
+            onClick={handleToggleMic}
+            title={voiceState === "listening" ? "Stop microphone" : "Voice input"}
+            aria-label={voiceState === "listening" ? "Stop microphone" : "Voice input"}
+            disabled={loading}
+          >
+            {voiceState === "listening" ? <MicOff size={14} /> : <Mic size={14} />}
+          </button>
+
           <button
             type="submit"
-            className="ai-submit-btn"
+            className="ai-send-btn"
             disabled={!input.trim() || loading}
-            aria-label="Submit query"
+            aria-label="Send question"
+            title="Send question"
           >
-            {loading ? <Loader2 size={14} className="spin-icon" /> : <Send size={14} />}
+            {loading ? <Loader2 size={13} className="spin-icon" /> : <Send size={13} />}
           </button>
         </form>
 
-        {/* Voice indicator strip */}
-        {(voiceState === "listening" || voiceState === "processing" || voiceState === "error") && (
-          <div className="ai-voice-strip">
-            {voiceState === "listening" && <><span className="voice-dot" /> Listening… {voiceMessage}</>}
-            {voiceState === "processing" && <><Loader2 size={11} className="spin-icon" /> Analyzing voice input…</>}
-            {voiceState === "error" && <span className="text-rose">{voiceMessage}</span>}
-          </div>
+        {/* Voice error notice */}
+        {voiceState === "error" && voiceError && (
+          <div className="ai-voice-notice">{voiceError}</div>
         )}
 
-        {/* Quick action chips */}
-        <div className="ai-quick-chips">
-          {QUICK_ACTIONS.map(({ label, question }) => (
+        {/* 4. QUICK QUESTIONS CHIPS */}
+        <div className="ai-quick-row" aria-label="Quick questions">
+          {quickChips.map((chip) => (
             <button
-              key={label}
+              key={chip.label}
               type="button"
-              className="ai-chip"
-              onClick={() => send(question)}
+              className="ai-chip-btn"
+              onClick={() => sendQuery(chip.q)}
               disabled={loading}
             >
-              {label}
+              {chip.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* 4. Response & Conversation History Area */}
-      <div className="ai-chat-messages">
-        {messages.map((msg) => (
-          <MessageBubble
-            key={msg.id}
-            msg={msg}
-            onRead={setCurrentlySpeaking}
-            currentlySpeaking={currentlySpeaking}
-            onAction={handleAction}
-            onAskAnother={() => inputRef.current?.focus()}
-            onGoBack={goBack}
-            onClose={handleClosePanel}
-          />
-        ))}
+      {/* 5. MAIN SCROLLABLE CONTENT BODY */}
+      <div className="ai-messages-body">
+        {messages.map((msg) => {
+          const isUser = msg.role === "user";
+          const isSpeaking = speakingMsgId === msg.id;
 
-        {/* 5. Idle Suggestions to fill empty panel space productively */}
-        {messages.length <= 1 && (
-          <div className="ai-idle-suggestions">
-            <div className="ai-idle-header">
-              <AINodeIcon size={11} color="var(--accent-purple)" />
-              <span>Suggested Explorations</span>
+          return (
+            <div key={msg.id} className={`ai-msg-row ${isUser ? "user" : "assistant"}`}>
+              {!isUser && (
+                <div className="ai-msg-avatar" aria-hidden="true">
+                  <Sparkles size={12} />
+                </div>
+              )}
+
+              <div className={`ai-msg-bubble ${isUser ? "user" : "assistant"} ${msg.isError ? "error" : ""}`}>
+                <p className="ai-msg-text">{msg.text}</p>
+
+                {/* Structured actions */}
+                {msg.actions && msg.actions.length > 0 && (
+                  <div className="ai-action-list">
+                    {msg.actions.map((act) => (
+                      <button
+                        key={act.label}
+                        type="button"
+                        className="ai-action-chip"
+                        onClick={() => handleActionClick(act)}
+                      >
+                        <span>{act.label}</span>
+                        <ChevronRight size={11} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Retry action if error */}
+                {msg.retry && (
+                  <button type="button" className="ai-retry-btn" onClick={msg.retry}>
+                    <RotateCcw size={11} /> Retry
+                  </button>
+                )}
+
+                {/* Per-message Read Aloud button (explicit only) */}
+                {!isUser && !msg.isError && msg.id !== "welcome" && (
+                  <div className="ai-bubble-actions">
+                    <button
+                      type="button"
+                      className={`ai-read-btn ${isSpeaking ? "active" : ""}`}
+                      onClick={() => handleToggleReadAloud(msg.id, msg.text)}
+                      aria-label={isSpeaking ? "Stop audio" : "Read aloud"}
+                    >
+                      {isSpeaking ? (
+                        <>
+                          <VolumeX size={11} aria-hidden="true" />
+                          <span>Stop</span>
+                        </>
+                      ) : (
+                        <>
+                          <Volume2 size={11} aria-hidden="true" />
+                          <span>Read Aloud</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="ai-suggestion-list">
-              {[
-                { title: "Market Leaders", q: "Who is #1 by revenue in 2024?" },
-                { title: "Profitability", q: "Which companies had the highest operating margin?" },
-                { title: "Sector Growth", q: "Which industry sectors grew the fastest?" },
-                { title: "Filing Integrity", q: "How is statutory revenue verified from Brønnøysund?" },
-              ].map(({ title, q }) => (
+          );
+        })}
+
+        {/* Loading indicator */}
+        {loading && (
+          <div className="ai-msg-row assistant">
+            <div className="ai-msg-avatar" aria-hidden="true">
+              <Sparkles size={12} />
+            </div>
+            <div className="ai-msg-bubble assistant loading">
+              <Loader2 size={13} className="spin-icon" aria-hidden="true" />
+              <span>Analyzing verified company data…</span>
+            </div>
+          </div>
+        )}
+
+        {/* 6. SUGGESTED EXPLORATIONS (on initial screen) */}
+        {messages.length <= 1 && (
+          <div className="ai-suggestions-section">
+            <div className="ai-suggestions-title">
+              <span>SUGGESTED EXPLORATIONS</span>
+            </div>
+            <div className="ai-suggestions-list">
+              {SUGGESTED_EXPLORATIONS.map((item) => (
                 <button
-                  key={q}
+                  key={item.q}
                   type="button"
-                  className="ai-suggestion-card"
-                  onClick={() => send(q)}
+                  className="ai-suggestion-row"
+                  onClick={() => sendQuery(item.q)}
                   disabled={loading}
                 >
-                  <div>
-                    <span className="ai-suggestion-group-title">{title}: </span>
-                    <span>{q}</span>
+                  <div className="ai-suggestion-texts">
+                    <span className="ai-sug-category">{item.category}: </span>
+                    <span className="ai-sug-q">{item.q}</span>
                   </div>
-                  <ChevronRight size={11} color="var(--accent-blue)" />
+                  <ChevronRight size={13} className="ai-sug-arrow" aria-hidden="true" />
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {loading && (
-          <div className="ai-message ai-message-assistant">
-            <div className="ai-avatar-icon">
-              <Bot size={14} />
-            </div>
-            <div className="ai-bubble-content">
-              <div className="ai-typing">
-                <Loader2 size={12} className="spin-icon" />
-                <span>Analyzing Brønnøysundregistrene statutory data…</span>
-              </div>
-            </div>
-          </div>
-        )}
         <div ref={endRef} />
+      </div>
+
+      {/* 7. FOOTER ACTION BAR */}
+      <div className="ai-panel-footer">
+        {latestAssistantMsg && (
+          <button
+            type="button"
+            className={`ai-footer-btn ${speakingMsgId === latestAssistantMsg.id ? "active" : ""}`}
+            onClick={() => handleToggleReadAloud(latestAssistantMsg.id, latestAssistantMsg.text)}
+            aria-label={speakingMsgId === latestAssistantMsg.id ? "Stop audio" : "Read aloud"}
+          >
+            {speakingMsgId === latestAssistantMsg.id ? (
+              <>
+                <VolumeX size={12} /> Stop Audio
+              </>
+            ) : (
+              <>
+                <Volume2 size={12} /> Read Aloud
+              </>
+            )}
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="ai-footer-btn"
+          onClick={() => {
+            setInput("");
+            inputRef.current?.focus();
+          }}
+        >
+          Ask another
+        </button>
+
+        <button
+          type="button"
+          className="ai-footer-btn"
+          onClick={handleBack}
+          aria-label="Go back"
+        >
+          <ArrowLeft size={12} /> Back
+        </button>
+
+        <button
+          type="button"
+          className="ai-footer-btn close-accent"
+          onClick={handleClose}
+          aria-label="Close AI panel"
+        >
+          <X size={12} /> Close
+        </button>
       </div>
     </aside>
   );

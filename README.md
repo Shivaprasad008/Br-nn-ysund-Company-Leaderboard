@@ -1,20 +1,36 @@
-# Norway Company Revenue Leaderboard 🇳🇴
+# Br-nn-ysund-Company-Leaderboard 🇳🇴
+## Norway Company Revenue Leaderboard & Financial Intelligence
 
-[![Tests](https://img.shields.io/badge/tests-32%20passed-10b981.svg)](#testing)
+![Norway Company Leaderboard & Trading-Style Financial Chart Preview](assets/leaderboard_preview.png)
+
+### 📹 Platform Video Demo
+<video src="assets/demo_clip.mp4" width="100%" controls="controls" poster="assets/leaderboard_preview.png">
+  <p>Your browser does not support the video tag. Watch the demo here: <a href="assets/demo_clip.mp4">assets/demo_clip.mp4</a></p>
+</video>
+
+*Direct link to video demo clip: [assets/demo_clip.mp4](assets/demo_clip.mp4)*
+
+---
+
+[![Tests](https://img.shields.io/badge/tests-43%20passed-10b981.svg)](#testing)
 [![Python](https://img.shields.io/badge/Python-3.13-38bdf8.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-06b6d4.svg)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/React-19.2-61dafb.svg)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-8.3-8b5cf6.svg)](https://vitejs.dev)
 [![Data Source](https://img.shields.io/badge/Data%20Source-Brønnøysundregistrene-0284c7.svg)](https://data.brreg.no)
 
-A polished, leaderboard-first web application inspired by the UX of **Outbid.lol**, built using **real official Brønnøysundregistrene data**.
+A polished, leaderboard-first web application inspired by the UX of **Outbid.lol** and **wikifolio trading charts**, built using **real official Brønnøysundregistrene data**.
 
-Discover Norwegian commercial enterprises, search by company name or 9-digit organization number, explore business categories, and inspect companies ranked by verified statutory annual operating revenue.
+Discover Norwegian commercial enterprises, search by company name or 9-digit organization number, explore business categories, inspect companies ranked by verified statutory annual operating revenue, and analyze financial performance using interactive trading-style charts.
 
 ---
 
 ## 🌟 Key Features
 
+- **Trading-Style Financial Charts (Green Performance Line & Candlestick)**:
+  - **Green Line Chart**: Thin, smooth green performance line with subtle area gradient fill, interactive hover crosshair, real-time tooltip, and selected-point halo.
+  - **Candlestick OHLC View**: Dedicated trading candle view with open, high, low, close support, and strict data provenance guarding against synthetic candlestick fabrication.
+  - **Multi-Metric & Range Controls**: Switch dynamically between Revenue, Operating Profit, Staff, and National Rank over 1Y, 3Y, 5Y, and MAX horizons.
 - **Authoritative Government Data**: Directly pulls live enterprise metadata from **Enhetsregisteret** and statutory annual financial reports from **Regnskapsregisteret** (166 companies ingested, 143 dynamically ranked).
 - **Revenue Ranking Engine**: Automatically extracts `sumDriftsinntekter` (operating revenues) under Norwegian GAAP (NGAAP) with deterministic fallback to `salgsinntekter`. Top companies include **Equinor ASA** (67.96 mrd USD), **Equinor Energy AS** (37.22 mrd USD), and **A/S Norske Shell** (25.25 mrd NOK).
 - **Outbid.lol-Inspired UX**: Sleek dark aesthetic, glowing medal ranks (#1 Gold, #2 Silver, #3 Bronze), margin badges, and micro-animations.
@@ -103,31 +119,32 @@ Populate the database with official Brønnøysundregistrene records:
 python3.13 data_pipeline/pipeline.py --mode standard
 ```
 
-### 3. Start the FastAPI Backend
+### 3. Start Both Backend & Frontend (One Command)
+Run from the project root:
 ```bash
-python3.13 -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+npm run dev
+# or
+.\start.bat
+# or in PowerShell:
+.\start.ps1
 ```
-API will be live at `http://127.0.0.1:8000`. Interactive documentation is available at `http://127.0.0.1:8000/docs`.
+This automatically starts both the Python FastAPI backend (`http://127.0.0.1:8000`) and the Vite React frontend (`http://localhost:5173`) concurrently.
 
-### 4. Start the Frontend
-Open a new terminal and run:
+### 4. Or Start Separately (Two Terminals)
+
+**Terminal 1 — Backend:**
+```bash
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+API docs: `http://127.0.0.1:8000/docs`
+
+**Terminal 2 — Frontend:**
 ```bash
 cd frontend
-npm install
-npm run dev -- --host 0.0.0.0 --port 5173
+npm run dev
 ```
-Open `http://localhost:5173` in your browser.
-
-### Runtime Command Summary
-```bash
-# Backend (from project root)
-python3.13 -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
-
-# Frontend (from project root)
-cd frontend
-npm install
-npm run dev -- --host 0.0.0.0 --port 5173
-```
+Frontend: `http://localhost:5173`
 
 ---
 
@@ -139,14 +156,15 @@ Run the automated test suite covering normalization, NACE classification, financ
 python3.13 -m pytest tests/ -v
 ```
 
-All 28 tests will pass:
+All 32 tests will pass:
 ```
 tests/test_api.py ............ PASSED
 tests/test_classify.py ....... PASSED
 tests/test_financials.py ..... PASSED
+tests/test_imports.py ........ PASSED
 tests/test_normalize.py ...... PASSED
 tests/test_validate.py ....... PASSED
-================ 28 passed in 2.20s ================
+================ 32 passed in ~5.84s ================
 ```
 
 Verify the frontend build bundle:

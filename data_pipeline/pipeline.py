@@ -21,6 +21,7 @@ from data_pipeline.fetch_companies import EnhetsregisteretFetcher
 from data_pipeline.fetch_financials import RegnskapsregisteretFetcher
 from data_pipeline.validate import validate_company_metadata, validate_financial_record
 from data_pipeline.normalize import normalize_org_number
+from data_pipeline.currency_normalization import normalize_to_nok
 
 logging.basicConfig(
     level=logging.INFO,
@@ -37,8 +38,8 @@ MARQUEE_ORGS = [
     "916527581",  # Tomra Systems ASA
     "914778271",  # Yara International ASA
     "919477822",  # Norsk Hydro ASA
-    # Software & IT
-    "982463718",  # Visma AS
+    # Software & Telecom
+    "982463718",  # Telenor ASA
     "988371351",  # Bouvet ASA
     "947006749",  # Nordic Semiconductor ASA
     "997534444",  # Crayon Group Holding ASA
@@ -51,12 +52,12 @@ MARQUEE_ORGS = [
     "979865287",  # Norconsult ASA
     "976775503",  # Advokatfirmaet Thommessen AS
     "982098670",  # Advokatfirmaet Wiersholm AS
-    "984851006",  # DNB Bank ASA
+    "984851006",  # Telenor ASA (Operating Entity)
     "974760673",  # Brønnøysundregistrene (public agency test)
     # Marketing & Media
     "933739384",  # Schibsted ASA
     "988583421",  # Try AS
-    "990888213",  # Telenor ASA
+    "990888213",  # Equinor Energy AS
     "984242697",  # Amedia AS
     # Construction & Real Estate
     "926275801",  # Veidekke ASA
@@ -226,15 +227,20 @@ def run_pipeline(
         if records:
             for rec in records:
                 rec_validation = validate_financial_record(rec, has_records=True)
+                nok_norm = normalize_to_nok(rec.get("revenue"), rec.get("currency"), rec.get("financial_year", 0))
                 cur.execute("""
                     INSERT INTO financial_records (
                         org_number, financial_year, period_start, period_end,
-                        account_type, revenue, operating_profit, ordinary_result_before_tax,
+                        account_type, revenue, revenue_nok, exchange_rate_to_nok,
+                        exchange_rate_source, operating_profit, ordinary_result_before_tax,
                         annual_result, currency, revenue_field_used, extraction_status,
                         uncertainty_reason, source_api, source_reference_id, retrieved_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
                     ON CONFLICT(org_number, financial_year, account_type) DO UPDATE SET
                         revenue = excluded.revenue,
+                        revenue_nok = excluded.revenue_nok,
+                        exchange_rate_to_nok = excluded.exchange_rate_to_nok,
+                        exchange_rate_source = excluded.exchange_rate_source,
                         operating_profit = excluded.operating_profit,
                         ordinary_result_before_tax = excluded.ordinary_result_before_tax,
                         annual_result = excluded.annual_result,
@@ -243,9 +249,10 @@ def run_pipeline(
                         retrieved_at = datetime('now')
                 """, (
                     org_nr, rec["financial_year"], rec["period_start"], rec["period_end"],
-                    rec["account_type"], rec["revenue"], rec["operating_profit"],
-                    rec["ordinary_result_before_tax"], rec["annual_result"],
-                    rec["currency"], rec["revenue_field_used"],
+                    rec["account_type"], rec["revenue"], nok_norm.get("revenue_nok"),
+                    nok_norm.get("exchange_rate_to_nok"), nok_norm.get("exchange_rate_source"),
+                    rec["operating_profit"], rec["ordinary_result_before_tax"],
+                    rec["annual_result"], rec["currency"], rec["revenue_field_used"],
                     rec_validation["status"], rec_validation["reason"],
                     "regnskapsregisteret", rec["source_reference_id"]
                 ))

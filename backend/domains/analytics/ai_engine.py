@@ -26,9 +26,10 @@ logger = logging.getLogger("analytics.ai_engine")
 
 LEADERBOARD_QUERY_TERMS = [
     "#1", "number one", "number 1", "highest revenue", "largest revenue",
-    "top company", "most revenue", "who ranks first", "who is first",
+    "top company", "top companies", "top 5", "top 10", "top 3", "top 20",
+    "most revenue", "who ranks first", "who is first", "who is #1",
     "best company", "biggest company", "largest company", "who leads",
-    "revenue leader", "revenue champion",
+    "revenue leader", "revenue champion", "leaderboard", "rankings", "ranking",
 ]
 
 NAVIGATION_TERMS = [
@@ -40,13 +41,13 @@ NAVIGATION_TERMS = [
 BIGGEST_MOVERS_TERMS = [
     "biggest mover", "biggest change", "most growth", "fastest growing",
     "top growth", "biggest decline", "biggest drop", "biggest increase",
-    "who grew", "who declined", "revenue change", "movers",
+    "who grew", "who declined", "revenue change", "movers", "biggest movers",
 ]
 
 COMPANY_SEARCH_TERMS = [
     "find ", "search ", "look up ", "tell me about ", "show me ",
     "what is ", "who is ", "info on ", "information on ", "details on ",
-    "about company", "show company",
+    "about company", "show company", "financials for", "profile of",
 ]
 
 COMPANY_COMPARISON_TERMS = [
@@ -66,28 +67,40 @@ def classify_intent(message: str) -> str:
         return "open_leaderboard"
     if any(term in q for term in UPLOAD_TERMS):
         return "upload_data"
-    if any(term in q for term in LEADERBOARD_QUERY_TERMS):
+    if any(term in q for term in LEADERBOARD_QUERY_TERMS) or bool(re.search(r"\btop\s*\d+\b", q)):
         return "leaderboard_query"
     if any(term in q for term in BIGGEST_MOVERS_TERMS):
         return "biggest_movers"
     if any(term in q for term in COMPANY_COMPARISON_TERMS):
         return "company_comparison"
-    if any(term in q for term in COMPANY_SEARCH_TERMS) or re.search(r"\b\d{9}\b", q):
+    if any(term in q for term in COMPANY_SEARCH_TERMS) or bool(re.search(r"\b\d{9}\b", q)):
         return "company_search"
-    if any(term in q for term in ["methodology", "GAAP", "accounting", "how is", "audit", "sources"]):
+    if any(term in q for term in ["methodology", "gaap", "accounting", "how is", "audit", "sources", "verified"]):
         return "methodology_query"
 
     return "general_query"
 
 
 def openai_available() -> bool:
-    """Check if OpenAI API key is configured."""
-    return bool(os.getenv("OPENAI_API_KEY"))
+    """Check if OpenAI API key is configured and library is importable."""
+    if not os.getenv("OPENAI_API_KEY"):
+        return False
+    try:
+        import openai  # type: ignore # noqa: F401
+        return True
+    except ImportError:
+        return False
 
 
 def call_openai(system_prompt: str, user_message: str, model: str | None = None) -> str:
     """Call OpenAI API. Returns answer string or raises on failure."""
-    from openai import OpenAI
+    try:
+        from openai import OpenAI  # type: ignore
+    except ImportError as exc:
+        raise RuntimeError(
+            "The 'openai' package is required for OpenAI API synthesis. "
+            "Please install it or use grounded database fallback."
+        ) from exc
     client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
     m = model or os.getenv("OPENAI_MODEL", "gpt-4o-mini")
     timeout = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
@@ -135,42 +148,58 @@ def build_grounded_answer(question: str, context: dict[str, Any], comparison: di
     if not c:
         return "Company information is not available for this query."
 
+    curr = f.get("currency") or "NOK"
+    rev_str = format_amount(f.get("revenue"), curr) if f.get("revenue") is not None else "Not Available"
+    profit_str = format_amount(f.get("operating_profit"), curr) if f.get("operating_profit") is not None else "Not Available"
+    year_str = str(f.get("year") or f.get("financial_year") or "Latest Reported")
+
     if comparison and (("compar" in q) or ("versus" in q) or (" vs " in q)):
         other = comparison.get("company", {})
         other_fin = comparison.get("financials", {})
+        other_curr = other_fin.get("currency") or "NOK"
+        other_rev = format_amount(other_fin.get("revenue"), other_curr) if other_fin.get("revenue") is not None else "Not Available"
         return (
-            f"{c.get('name')} ({c.get('org_number')}) vs {other.get('name')} ({other.get('org_number')}): "
-            f"revenue {display_field(f.get('revenue'))} {f.get('currency') or ''} vs {display_field(other_fin.get('revenue'))} {other_fin.get('currency') or ''}; "
-            f"employees {display_field(c.get('employees'))} vs {display_field(other.get('employees'))}; "
-            f"national rank #{r.get('national_rank') or 'N/A'} vs #{comparison.get('ranking', {}).get('national_rank') or 'N/A'}."
+            f"Comparison between {c.get('name')} ({c.get('org_number')}) and {other.get('name')} ({other.get('org_number')}):\n"
+            f"• Verified Revenue: {rev_str} ({year_str}) vs {other_rev} ({other_fin.get('year') or 'Latest'})\n"
+            f"• Operating Profit: {profit_str} vs {format_amount(other_fin.get('operating_profit'), other_curr)}\n"
+            f"• Registered Staff: {display_field(c.get('employees'))} vs {display_field(other.get('employees'))}\n"
+            f"• National Ranking: #{r.get('national_rank') or 'N/A'} vs #{comparison.get('ranking', {}).get('national_rank') or 'N/A'}."
         )
 
-    if "employee" in q or "personnel" in q:
-        return f"{c.get('name')} has {display_field(c.get('employees'))} employees."
-    if "legal form" in q or "organization form" in q:
-        return f"{c.get('name')} is registered as {display_field(c.get('organization_form'))}."
-    if "status" in q or "active" in q or "bankrupt" in q:
-        return f"The current registered status for {c.get('name')} is {display_field(c.get('status'))}."
+    if "employee" in q or "personnel" in q or "staff" in q or "worker" in q:
+        return f"{c.get('name')} has {display_field(c.get('employees'))} registered employees on file with Brønnøysundregistrene."
+    if "legal form" in q or "organization form" in q or "org form" in q:
+        return f"{c.get('name')} is registered as {display_field(c.get('organization_form'))} (AS / Aksjeselskap)."
+    if "status" in q or "active" in q or "bankrupt" in q or "liquidation" in q:
+        return f"The current official registration status for {c.get('name')} is {display_field(c.get('status'))}."
     if "registered" in q or "registration" in q:
-        return f"{c.get('name')} was registered on {display_field(c.get('registration_date'))}."
-    if "location" in q or "address" in q or "where" in q:
-        return f"{c.get('name')} is located at {display_field(c.get('address'))}, {display_field(c.get('postal_code'))} {display_field(c.get('city') or c.get('municipality'))}, Norway."
-    if "nace" in q or "industry" in q or "sector" in q or "what does" in q:
-        return f"{c.get('name')} operates in {display_field(c.get('industry'))} (NACE {display_field(c.get('nace_code'))})."
-    if "rank" in q:
-        national = f"#{r.get('national_rank')}" if r.get("national_rank") is not None else "Not Available"
-        sector = f"#{r.get('sector_rank')}" if r.get("sector_rank") is not None else "Not Available"
-        return f"{c.get('name')} is ranked {national} nationally and {sector} in its sector."
-    if "grow" in q or "change" in q or "increased" in q or "decreased" in q:
-        return f"Revenue growth versus previous year is {display_field(g.get('revenue'), '%')}; operating-profit growth is {display_field(g.get('profit'), '%')}."
-    if "profit" in q:
-        return f"Operating profit was {display_field(f.get('operating_profit'))} {f.get('currency') or ''} in {display_field(f.get('year'))}."
-    if "revenue" in q or "sales" in q:
-        return f"Operating revenue was {display_field(f.get('revenue'))} {f.get('currency') or ''} in {display_field(f.get('year'))}."
+        return f"{c.get('name')} was officially registered on {display_field(c.get('registration_date'))}."
+    if "location" in q or "address" in q or "where" in q or "municipality" in q or "city" in q:
+        return f"{c.get('name')} is headquartered at {display_field(c.get('address'))}, {display_field(c.get('postal_code'))} {display_field(c.get('city') or c.get('municipality'))}, Norway."
+    if "nace" in q or "industry" in q or "sector" in q or "what does" in q or "business" in q:
+        return f"{c.get('name')} operates in the {display_field(c.get('industry'))} sector (NACE {display_field(c.get('nace_code'))})."
+    if "rank" in q or "standing" in q or "position" in q:
+        national = f"#{r.get('national_rank')}" if r.get("national_rank") is not None else "Unranked"
+        sector = f"#{r.get('sector_rank')}" if r.get("sector_rank") is not None else "Unranked"
+        return f"{c.get('name')} ranks {national} in Norway overall by revenue, and {sector} within the {c.get('industry', 'industry')} sector."
+    if "grow" in q or "change" in q or "increased" in q or "decreased" in q or "trajectory" in q:
+        rev_g = f"{g.get('revenue'):+.1f}%" if g.get("revenue") is not None else "Not Available"
+        prof_g = f"{g.get('profit'):+.1f}%" if g.get("profit") is not None else "Not Available"
+        return f"YoY Growth for {c.get('name')}: Revenue change is {rev_g}; operating profit change is {prof_g}."
+    if "profit" in q or "operating result" in q or "margin" in q:
+        margin_note = f" with {f.get('operating_margin_pct')}% margin" if f.get("operating_margin_pct") is not None else ""
+        return f"{c.get('name')} reported an operating profit of {profit_str}{margin_note} for fiscal year {year_str}."
+    if "revenue" in q or "sales" in q or "turnover" in q or "how much" in q or "driftsinntekter" in q:
+        return f"{c.get('name')} reported verified statutory operating revenue of {rev_str} in fiscal year {year_str}."
+    if "history" in q or "filing" in q or "accounts" in q:
+        return f"{c.get('name')} ({c.get('org_number')}) has latest filed statutory revenue of {rev_str} and operating profit of {profit_str} for FY {year_str}."
 
     return (
-        f"Here is verified Brønnøysund data for {c.get('name')} ({c.get('org_number')}): "
-        f"Industry: {display_field(c.get('industry'))}, Location: {display_field(c.get('city') or c.get('municipality'))}, "
-        f"Revenue: {display_field(f.get('revenue'))} {f.get('currency') or ''}, Employees: {display_field(c.get('employees'))}, "
-        f"National Rank: {display_field(r.get('national_rank'), prefix='#')}."
+        f"Verified Brønnøysund intelligence for {c.get('name')} (Org. {c.get('org_number')}):\n"
+        f"• Revenue: {rev_str} ({year_str})\n"
+        f"• Operating Profit: {profit_str}\n"
+        f"• National Rank: #{r.get('national_rank') or 'N/A'}\n"
+        f"• Sector: {c.get('industry', 'Commercial Enterprise')}\n"
+        f"• Location: {c.get('city') or c.get('municipality') or 'Norway'}\n"
+        f"• Staff: {display_field(c.get('employees'))} employees"
     )

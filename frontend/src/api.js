@@ -8,3 +8,4 @@ export * from "@/domains/companies/api";
 export * from "@/domains/imports/api";
 export * from "@/domains/analytics/api";
 export * from "@/domains/auth/api";
+export * from "@/domains/advertisements/api";

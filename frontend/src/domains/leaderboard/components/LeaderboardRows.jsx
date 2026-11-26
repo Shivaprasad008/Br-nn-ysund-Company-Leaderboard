@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { CompanySparkline } from "@/domains/companies";
 import CompanyMapRow from "./CompanyMapRow";
+import LeaderboardRow from "./LeaderboardRow";
 
 // ─── 1. Controlled Deterministic Company Identity System ─────────────────────
 // Deterministic 8-color enterprise palette mapped via organization number.
@@ -74,217 +75,7 @@ function CompanyIdentityBlock({ name, identity }) {
   );
 }
 
-// ─── 4. Compact Intelligence Row Module ─────────────────────────────────────
-function LeaderboardRow({ item, onSelectCompany }) {
-  const [mapOpen, setMapOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const identity = useMemo(
-    () => getCompanyIdentity(item.org_number),
-    [item.org_number]
-  );
-
-  const handleCopy = useCallback(
-    (e) => {
-      e.stopPropagation();
-      navigator.clipboard.writeText(item.org_number);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    },
-    [item.org_number]
-  );
-
-  const toggleMap = useCallback((e) => {
-    e.stopPropagation();
-    setMapOpen((v) => !v);
-  }, []);
-
-  const addressStr = [item.street_address, item.city, item.municipality]
-    .filter(Boolean)
-    .join(", ");
-
-  const isProfitable =
-    item.operating_profit !== null && item.operating_profit !== undefined
-      ? item.operating_profit >= 0
-      : null;
-
-  return (
-    <div className="intel-row-module-wrap">
-      <div
-        className="intel-row-module"
-        onClick={() => onSelectCompany(item.org_number)}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onSelectCompany(item.org_number);
-          }
-        }}
-        title={`Click to view financial intelligence for ${item.name}`}
-      >
-        {/* Left Company Identity Accent Strip */}
-        <div
-          className="intel-accent-strip"
-          style={{ backgroundColor: identity.hex }}
-          aria-hidden="true"
-        />
-
-        {/* 1. RANK */}
-        <div className="intel-col-rank">
-          <RankPill rank={item.rank} />
-        </div>
-
-        {/* 2. COMPANY IDENTITY */}
-        <div className="intel-col-company">
-          <CompanyIdentityBlock name={item.name} identity={identity} />
-          <div className="intel-company-details">
-            <div className="intel-company-name" title={item.name}>
-              {item.name}
-            </div>
-            <div className="intel-company-meta">
-              <span className="intel-org-code">{item.org_number}</span>
-              <button
-                type="button"
-                className="intel-copy-btn"
-                onClick={handleCopy}
-                title="Copy organization number"
-                aria-label="Copy organization number"
-              >
-                {copied ? (
-                  <Check size={10} color="#16A34A" />
-                ) : (
-                  <Copy size={10} />
-                )}
-              </button>
-              <span className="intel-meta-sep">·</span>
-              <span className="intel-form-badge">{item.org_form_code || "AS"}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. SECTOR & LOCATION */}
-        <div className="intel-col-meta">
-          <div className="intel-sector-text" title={item.category_name || "General Business"}>
-            {item.category_name || "General Business"}
-          </div>
-          <div className="intel-location-text" title={item.city || item.municipality || "Norway"}>
-            <MapPin size={9} aria-hidden="true" />
-            <span>{(item.city || item.municipality || "Norge").toUpperCase()}</span>
-          </div>
-        </div>
-
-        {/* 4. REVENUE (Primary Financial Value: 15-17px) */}
-        <div className="intel-col-revenue">
-          <div className="intel-rev-value">
-            {formatCurrency(item.revenue, item.currency)}
-          </div>
-          <div className="intel-rev-fy">
-            FY {item.financial_year || "2025"}
-          </div>
-        </div>
-
-        {/* 5. PROFIT / MARGIN (Compact Secondary Metric) */}
-        <div className="intel-col-profit">
-          {item.operating_profit !== null && item.operating_profit !== undefined ? (
-            <>
-              <div className={`intel-profit-value ${isProfitable ? "pos" : "neg"}`}>
-                {isProfitable ? "+" : ""}
-                {formatCurrency(item.operating_profit, item.currency)}
-              </div>
-              {item.operating_margin_pct !== null && item.operating_margin_pct !== undefined ? (
-                <div className={`intel-margin-value ${isProfitable ? "pos" : "neg"}`}>
-                  {isProfitable ? "+" : ""}{Number(item.operating_margin_pct).toFixed(1)}%
-                </div>
-              ) : (
-                <div className="intel-margin-value muted">—</div>
-              )}
-            </>
-          ) : (
-            <span className="intel-empty-val">—</span>
-          )}
-        </div>
-
-        {/* 6. EMPLOYEES */}
-        <div className="intel-col-employees">
-          <span className="intel-emp-count">
-            {item.employee_count ? item.employee_count.toLocaleString() : "—"}
-          </span>
-          <span className="intel-emp-label">emp</span>
-        </div>
-
-        {/* 7. PERFORMANCE TREND & REAL SPARKLINE */}
-        <div className="intel-col-trend">
-          <CompanySparkline
-            orgNumber={item.org_number}
-            operatingProfit={item.operating_profit}
-            marginPct={item.operating_margin_pct}
-          />
-        </div>
-
-        {/* 8. ACTIONS: [Map] [View →] (28-32px Height) */}
-        <div className="intel-col-actions">
-          {addressStr && (
-            <button
-              type="button"
-              className={`btn-intel-map ${mapOpen ? "active" : ""}`}
-              onClick={toggleMap}
-              title="Toggle company location map"
-              aria-label="Toggle company location map"
-            >
-              <Map size={11} aria-hidden="true" />
-              <span>Map</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className="btn-intel-view"
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectCompany(item.org_number);
-            }}
-            title="Open comprehensive financial profile"
-            aria-label={`View financial profile for ${item.name}`}
-          >
-            <span>View</span>
-            <ArrowRight size={11} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {/* Expandable Inline Map Drawer */}
-      {mapOpen && (
-        <div className="intel-map-drawer" onClick={(e) => e.stopPropagation()}>
-          <div className="intel-map-drawer-header">
-            <div>
-              <span className="intel-drawer-company-name">{item.name}</span>
-              <span className="intel-drawer-address"> — {addressStr || "Norway"}</span>
-            </div>
-            <button
-              type="button"
-              className="intel-drawer-close"
-              onClick={() => setMapOpen(false)}
-              aria-label="Close map"
-            >
-              ✕
-            </button>
-          </div>
-          <CompanyMapRow
-            address={addressStr}
-            companyName={item.name}
-            revenue={item.revenue}
-            currency={item.currency}
-            orgNumber={item.org_number}
-            rank={item.rank}
-            profitable={item.operating_profit === null ? null : item.operating_profit >= 0}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── 5. Main Redesigned Leaderboard Terminal Component ───────────────────────
+// ─── 4. Main Redesigned Leaderboard Terminal Component ───────────────────────
 export default function LeaderboardRows({
   items = [],
   loading,
@@ -313,16 +104,15 @@ export default function LeaderboardRows({
 
   return (
     <div className="intel-terminal-surface">
-      {/* Sleek Terminal Column Header */}
+      {/* Sleek Terminal Column Header (Exact 7-Column Grid) */}
       <div className="intel-terminal-header-row">
         <div className="intel-col-rank">#</div>
-        <div className="intel-col-company">COMPANY IDENTITY</div>
-        <div className="intel-col-meta">SECTOR & LOCATION</div>
-        <div className="intel-col-revenue">ANNUAL REVENUE</div>
-        <div className="intel-col-profit">PROFIT / MARGIN</div>
-        <div className="intel-col-employees">EMPLOYEES</div>
-        <div className="intel-col-trend">TREND & SPARKLINE</div>
-        <div className="intel-col-actions">ACTIONS</div>
+        <div className="intel-col-company">COMPANY</div>
+        <div className="intel-col-meta">INDUSTRY & LOCATION</div>
+        <div className="intel-col-revenue">REVENUE</div>
+        <div className="intel-col-growth">GROWTH / MARGIN</div>
+        <div className="intel-col-employees">STAFF</div>
+        <div className="intel-col-action"></div>
       </div>
 
       {/* Modern High-Density Intelligence Rows */}

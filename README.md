@@ -1,194 +1,509 @@
-# Br-nn-ysund-Company-Leaderboard 🇳🇴
-## Norway Company Revenue Leaderboard & Financial Intelligence
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/784166c9-1502-4270-8b1a-8d2f0a61544e" />
 
-![Norway Company Leaderboard & Trading-Style Financial Chart Preview](assets/leaderboard_preview.png)
 
-### 📹 Platform Video Demo
-<video src="assets/demo_clip.mp4" width="100%" controls="controls" poster="assets/leaderboard_preview.png">
-  <p>Your browser does not support the video tag. Watch the demo here: <a href="assets/demo_clip.mp4">assets/demo_clip.mp4</a></p>
-</video>
+# 🇳🇴 Brønnøysund Company Leaderboard
 
-*Direct link to video demo clip: [assets/demo_clip.mp4](assets/demo_clip.mp4)*
+### Norway Company Revenue Leaderboard & Financial Intelligence
 
----
+![Norway Company Leaderboard](assets/leaderboard_preview.png)
 
-[![Tests](https://img.shields.io/badge/tests-43%20passed-10b981.svg)](#testing)
-[![Python](https://img.shields.io/badge/Python-3.13-38bdf8.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-06b6d4.svg)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/React-19.2-61dafb.svg)](https://react.dev)
-[![Vite](https://img.shields.io/badge/Vite-8.3-8b5cf6.svg)](https://vitejs.dev)
-[![Data Source](https://img.shields.io/badge/Data%20Source-Brønnøysundregistrene-0284c7.svg)](https://data.brreg.no)
+**A platform to discover, compare, and understand Norwegian companies using official company records and statutory financial accounts.**
 
-A polished, leaderboard-first web application inspired by the UX of **Outbid.lol** and **wikifolio trading charts**, built using **real official Brønnøysundregistrene data**.
+Search for companies, explore revenue rankings, view annual financial reports, compare business performance, and analyze historical financial information through interactive charts.
 
-Discover Norwegian commercial enterprises, search by company name or 9-digit organization number, explore business categories, inspect companies ranked by verified statutory annual operating revenue, and analyze financial performance using interactive trading-style charts.
+## 📸 Platform Preview
+
+![Company Leaderboard](assets/leaderboard_preview.png)
+
+**Platform demonstration:** [Watch the demo video](assets/demo_clip.mp4)
 
 ---
 
-## 🌟 Key Features
+## 1. What is this project?
 
-- **Trading-Style Financial Charts (Green Performance Line & Candlestick)**:
-  - **Green Line Chart**: Thin, smooth green performance line with subtle area gradient fill, interactive hover crosshair, real-time tooltip, and selected-point halo.
-  - **Candlestick OHLC View**: Dedicated trading candle view with open, high, low, close support, and strict data provenance guarding against synthetic candlestick fabrication.
-  - **Multi-Metric & Range Controls**: Switch dynamically between Revenue, Operating Profit, Staff, and National Rank over 1Y, 3Y, 5Y, and MAX horizons.
-- **Authoritative Government Data**: Directly pulls live enterprise metadata from **Enhetsregisteret** and statutory annual financial reports from **Regnskapsregisteret** (166 companies ingested, 143 dynamically ranked).
-- **Revenue Ranking Engine**: Automatically extracts `sumDriftsinntekter` (operating revenues) under Norwegian GAAP (NGAAP) with deterministic fallback to `salgsinntekter`. Top companies include **Equinor ASA** (67.96 mrd USD), **Equinor Energy AS** (37.22 mrd USD), and **A/S Norske Shell** (25.25 mrd NOK).
-- **Outbid.lol-Inspired UX**: Sleek dark aesthetic, glowing medal ranks (#1 Gold, #2 Silver, #3 Bronze), margin badges, and micro-animations.
-- **Multi-Year Company Profile Drawer**: Slide-over modal showing multi-year financial statements, operating profit (EBIT), profit margins, and NACE codes.
-- **Traceability & Audit Trail**: Every financial record links directly to the official Brønnøysund API endpoints, displaying the exact field extracted and retrieval timestamp.
-- **Data Quality Framework**: Clear 4-tier validation (`valid`, `uncertain`, `missing`, `error`), transparently documenting real-world edge cases like foreign currency reporting (e.g. USD for Equinor ASA).
-- **Fast Full-Text Search**: Search instantly across Norwegian company names, 9-digit org numbers, and municipalities with live suggestion dropdown.
-- **Sector Explorer**: Browse across structured industry categories mapped to official European NACE Rev. 2 codes.
+Brønnøysund Company Leaderboard is a web application that collects Norwegian company information and financial records from official public data sources.
+
+It organizes the information into an easy-to-use dashboard.
+
+Users can:
+
+- Search for a Norwegian company.
+- Find a company using its organization number.
+- View registered company information.
+- Explore companies by industry.
+- Compare annual revenue and profit.
+- View national company rankings.
+- Inspect annual financial accounts.
+- Explore historical financial performance.
+- View company locations.
+- Ask questions using the AI assistant.
+
+The main purpose is to make Norwegian company information easier to find, understand, and compare.
 
 ---
 
-## 🏗️ Domain-Separated Modular Architecture
+## 2. Main Features
 
-```
-norway-financial-insights/
-├── backend/                  ← Dedicated FastAPI Backend & Micro-Services
-│   ├── core/                 # Shared infrastructure (database, config, logging)
-│   ├── domains/              # Clean Domain-Driven Architecture (SRP)
-│   │   ├── auth/             # Authentication (router.py, repository.py, schemas.py, security.py)
-│   │   ├── companies/        # Entity profiles, audit trails, and search
-│   │   │                     # (router.py, search_router.py, performance_router.py, service.py)
-│   │   ├── leaderboard/      # Revenue rankings, categories, platform stats
-│   │   │                     # (router.py, categories_router.py, stats_router.py, service.py)
-│   │   ├── imports/          # Dataset ingestion, validation, recalculation
-│   │   │   ├── parsers/      # Format parsers (csv_parser, json_parser, excel_parser, pdf_parser)
-│   │   │   ├── validator.py  # Strict row-level data quality checks
-│   │   │   ├── recalculator.py # Dense rank & growth recalculation
-│   │   │   ├── storage.py    # Path-sanitized persistent storage in upload/documents/
-│   │   │   └── router.py     # HTTP endpoints for file upload & inspection
-│   │   ├── analytics/        # AI advisory chat & daily activity analytics
-│   │   │   ├── ai_tools.py   # Grounded database query tools (anti-hallucination)
-│   │   │   ├── ai_engine.py  # Prompt generation & deterministic fallbacks
-│   │   │   ├── chat_router.py# AI chat & comparative endpoints
-│   │   │   └── router.py     # Analytics router mount
-│   │   └── pipeline/         # Ingestion submodules (fetch, parse, validate, rank)
-│   └── main.py               # Application entrypoint & middleware
+| Feature | What it does |
+|---|---|
+| Company Search | Finds companies by name or organization number. |
+| Revenue Leaderboard | Ranks eligible companies by comparable reported revenue. |
+| Recently Filed Accounts | Shows recently retrieved or filed annual accounts. |
+| Company Profiles | Displays company identity and financial information. |
+| Financial Charts | Visualizes available historical financial observations. |
+| Sector Explorer | Groups companies by industry classification. |
+| Company Map | Displays companies with verified geographic locations. |
+| AI Assistant | Answers questions using available company records. |
+| Data Upload | Imports and validates supported datasets. |
+| Audit Trail | Shows data sources, extraction details, and validation status. |
+| Advertisements | Supports separate sponsored placements. |
+
+---
+
+## 3. Where Does the Data Come From?
+
+The platform uses official Norwegian public data sources.
+
+### A. Enhetsregisteret — Company Information
+
+Official source:
+
+https://data.brreg.no/enhetsregisteret/api/dokumentasjon/en/index.html
+
+This source provides available company registration information.
+
+| Information displayed | Data collected |
+|---|---|
+| Company Name | Registered company name |
+| Organization Number | Unique nine-digit organization number |
+| Legal Form | Company legal organization type |
+| Registration Status | Registered or other reported status |
+| Registered Address | Official registered address |
+| Municipality | Registered municipality |
+| Industry | Available NACE industry classification |
+| Registration Information | Available registration and update details |
+
+### B. Regnskapsregisteret — Financial Accounts
+
+Official source:
+
+https://data.brreg.no/regnskapsregisteret/regnskap/swagger-ui/swagger-ui/index.html?urls.primaryName=aarsregnskap
+
+This source provides available statutory annual-account information.
+
+| Financial information | What it means |
+|---|---|
+| Operating Revenue | Income from operating activities, using a defined accounting field |
+| Sales Revenue | Revenue from sales where available |
+| Operating Profit | Result from operating activities |
+| Profit or Loss | Reported financial result |
+| Total Assets | Reported company assets |
+| Financial Year | Period covered by the annual account |
+| Filing Information | Available filing or publication details |
+| Account Document | Original statutory financial statement |
+
+The platform must preserve the original accounting field and its meaning. Different financial metrics must not be treated as interchangeable.
+
+### C. Norges Bank — Currency Conversion
+
+Official source:
+
+https://www.norges-bank.no/en/topics/Statistics/exchange_rates/
+
+Used to support documented conversion of foreign-currency financial values into NOK where applicable.
+
+The platform should retain:
+
+- Original currency.
+- Original reported amount.
+- Exchange-rate value.
+- Exchange-rate date or period.
+- Exchange-rate source.
+- Converted NOK amount.
+
+A foreign-currency amount must never be compared directly with NOK amounts without appropriate normalization.
+
+---
+
+## 4. How Is the Data Collected?
+
+The application follows this general process:
+
+<escape>
+Official Data Sources
+       |
+       v
+Company Information Retrieval
+       |
+       v
+Annual Account Retrieval
+       |
+       v
+Financial Data Extraction
+       |
+       v
+Validation and Normalization
+       |
+       v
+Database Storage
+       |
+       v
+Revenue Ranking Calculation
+       |
+       v
+FastAPI Backend
+       |
+       v
+React Frontend
+       |
+       v
+Company Dashboard and Financial Charts
+</escape>
+
+### Step 1 — Retrieve Company Information
+
+The backend requests company information using the official Enhetsregisteret API.
+
+It identifies companies using their organization numbers.
+
+### Step 2 — Retrieve Annual Accounts
+
+The ingestion pipeline retrieves available annual-account records from Regnskapsregisteret.
+
+### Step 3 — Extract Financial Values
+
+The financial extraction service reads supported accounting fields and identifies the relevant financial period, currency, and account scope.
+
+### Step 4 — Validate the Data
+
+The validation process checks:
+
+- Missing financial values.
+- Invalid company identifiers.
+- Duplicate records.
+- Incorrect units.
+- Currency differences.
+- Financial-year differences.
+- Incompatible financial metrics.
+- Individual versus consolidated accounts.
+
+### Step 5 — Store the Records
+
+Validated records are saved through the backend database layer.
+
+Original source information and extraction details should be retained for traceability.
+
+### Step 6 — Calculate Company Rankings
+
+The ranking service compares eligible, normalized financial observations.
+
+The frontend receives calculated rankings from the backend.
+
+### Step 7 — Display the Information
+
+React requests the processed information through the FastAPI APIs and displays it in the company dashboard.
+
+---
+
+## 5. How Does the Revenue Ranking Work?
+
+The leaderboard is designed to compare companies using comparable statutory financial information.
+
+The ranking process is:
+
+1. Identify the company.
+2. Retrieve its available annual account.
+3. Select the supported revenue metric.
+4. Validate the reporting period and account scope.
+5. Normalize currency and units where necessary.
+6. Compare eligible normalized NOK values.
+7. Sort from highest to lowest revenue.
+8. Assign deterministic ranks.
+
+### Available ranking views
+
+**Latest Available**
+
+Displays each eligible company's latest valid annual account. Different reporting years may appear, and each year must be visible.
+
+**Common Financial Year**
+
+Compares eligible companies using the same selected financial year.
+
+### Important ranking rules
+
+- Missing revenue must not become zero.
+- Incomparable financial records must not be silently ranked.
+- Consolidated and individual accounts must be distinguished.
+- Profit must not be substituted for revenue.
+- Advertisements must not influence rankings.
+- Financial values must retain their original source references.
+
+---
+
+## 6. Financial Charts
+
+The company profile includes financial visualization.
+
+### Green Line Chart
+
+Displays historical annual financial observations such as revenue and operating profit.
+
+Features:
+
+- Interactive tooltips.
+- Historical values.
+- Financial-year labels.
+- Metric selection.
+- Supported time ranges.
+- Responsive chart display.
+
+### Candlestick Chart
+
+Supports genuine Open, High, Low, and Close observations when a suitable OHLC data source is integrated.
+
+Annual statutory accounts do not provide OHLC market prices. Therefore, the platform must not generate artificial candlesticks from annual revenue or profit.
+
+![Financial Line Chart](assets/line-chart-reference.png)
+
+![Financial Candlestick Chart](assets/candlestick-chart-reference.png)
+
+---
+
+## 7. Technology Stack
+
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Frontend | React 19 | User interface |
+| Build Tool | Vite | Development server and production build |
+| Styling | CSS / Tailwind where configured | Visual design |
+| Backend | Python and FastAPI | APIs and application logic |
+| Database | PostgreSQL where configured | Company and financial records |
+| Data Integration | Official BRREG APIs | Company and annual-account retrieval |
+| Charts | Existing configured chart library | Financial visualization |
+| Testing | Pytest | Backend tests |
+
+---
+
+## 8. Project Folder Structure
+
+```text
+Brønnøysund-Company-Leaderboard/
 │
-├── frontend/                 ← Dedicated React + Vite Client
+├── backend/
+│   ├── core/
+│   │   ├── database
+│   │   ├── config
+│   │   └── logging
+│   │
+│   ├── domains/
+│   │   ├── auth/
+│   │   ├── companies/
+│   │   ├── leaderboard/
+│   │   ├── imports/
+│   │   ├── analytics/
+│   │   └── pipeline/
+│   │
+│   └── main.py
+│
+├── frontend/
 │   ├── src/
-│   │   ├── core/             # HTTP client and authentication token management
-│   │   ├── domains/          # Domain-Driven UI Components & APIs
-│   │   │   ├── leaderboard/  # Leaderboard tables, medals, sector grid, map + api.js
-│   │   │   ├── companies/    # Company modal drawer, sparklines, charts + api.js
-│   │   │   ├── imports/      # Dataset upload & validation workflow + api.js
-│   │   │   ├── analytics/    # AI assistant chat & daily metrics + api.js
-│   │   │   ├── auth/         # Authentication & user profile modals + api.js
-│   │   │   └── layout/       # Navbar, hero, stats bar, ad slots, footer
-│   │   ├── api.js            # Central API client facade
-│   │   ├── App.jsx           # Main view orchestration
-│   │   └── index.css         # Outbid-inspired dark design system
-│   └── vite.config.js        # Vite config with @ path alias
+│   │   ├── core/
+│   │   ├── domains/
+│   │   │   ├── leaderboard/
+│   │   │   ├── companies/
+│   │   │   ├── imports/
+│   │   │   ├── analytics/
+│   │   │   ├── auth/
+│   │   │   └── layout/
+│   │   ├── api.js
+│   │   ├── App.jsx
+│   │   └── index.css
+│   │
+│   └── vite.config.js
 │
-├── upload/                   ← Dedicated Uploaded Documents & Datasets Directory
-│   ├── documents/            # Stored user files (CSV, XLSX, PDF, JSON) [.gitignored]
-│   ├── samples/              # Reference test datasets for uploads
-│   └── README.md             # Security, path sanitization & storage policy
+├── upload/
+│   ├── documents/
+│   ├── samples/
+│   └── README.md
 │
-├── config/                   ← Global category configuration
-├── docs/                     ← System design, methodology & quality reports
-└── tests/                    ← Automated pytest suite (32 unit & integration tests)
+├── config/
+├── data_pipeline/
+├── docs/
+├── tests/
+├── assets/
+└── README.md
 ```
 
 ---
 
-## 🚀 Quick Start Guide
+## 9. How to Run the Project
 
-### Prerequisites
-- Python 3.10+ (tested on Python 3.13)
-- Node.js 18+ (tested on Node.js v24)
+### Requirements
 
-### 1. Set Up the Python Backend Environment
-```bash
-python3.13 -m venv .venv
-# Windows PowerShell
+- Python 3.13, or a compatible version supported by the dependencies.
+- Node.js 18 or later.
+- npm.
+- PostgreSQL if enabled by the project configuration.
+
+### Step 1 — Open the project
+
+```powershell
+cd "C:\Workspace\Brønnøysund Company Leaderboard"
+```
+
+### Step 2 — Create the Python environment
+
+```powershell
+python -m venv .venv
+```
+
+Activate it:
+
+```powershell
 .\.venv\Scripts\Activate.ps1
-# macOS / Linux
-# source .venv/bin/activate
-
-python3.13 -m pip install --upgrade pip
-python3.13 -m pip install -r backend/requirements.txt
 ```
 
-### 2. Run Data Ingestion Pipeline
-Populate the database with official Brønnøysundregistrene records:
-```bash
-python3.13 data_pipeline/pipeline.py --mode standard
+### Step 3 — Install backend dependencies
+
+```powershell
+python -m pip install --upgrade pip
+pip install -r backend/requirements.txt
 ```
 
-### 3. Start Both Backend & Frontend (One Command)
-Run from the project root:
-```bash
-npm run dev
-# or
-.\start.bat
-# or in PowerShell:
-.\start.ps1
+### Step 4 — Configure the backend
+
+Configure the required database connection, environment variables, official data-source settings, and optional AI credentials using the project's existing environment template.
+
+Do not expose secrets in the frontend.
+
+### Step 5 — Install frontend dependencies
+
+```powershell
+cd frontend
+npm install
+cd ..
 ```
-This automatically starts both the Python FastAPI backend (`http://127.0.0.1:8000`) and the Vite React frontend (`http://localhost:5173`) concurrently.
 
-### 4. Or Start Separately (Two Terminals)
+### Step 6 — Run the backend
 
-**Terminal 1 — Backend:**
-```bash
+Open Terminal 1:
+
+```powershell
 .\.venv\Scripts\Activate.ps1
+
 python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
-API docs: `http://127.0.0.1:8000/docs`
 
-**Terminal 2 — Frontend:**
-```bash
+Backend URL:
+
+http://127.0.0.1:8000
+
+API documentation:
+
+http://127.0.0.1:8000/docs
+
+### Step 7 — Run the frontend
+
+Open Terminal 2:
+
+```powershell
 cd frontend
 npm run dev
 ```
-Frontend: `http://localhost:5173`
+
+Frontend URL:
+
+http://localhost:5173
+
+### Step 8 — Run the data ingestion pipeline
+
+From the project root, with the backend environment active:
+
+```powershell
+python data_pipeline/pipeline.py --mode standard
+```
+
+Check the pipeline's configuration and database connection before running it.
+
+### Quick start
+
+If the root project has a working combined development script:
+
+```powershell
+npm run dev
+```
+
+This should start both services only if the root script is configured to do so.
 
 ---
 
-## 🧪 Testing
+## 10. How to Test the Project
 
-Run the automated test suite covering normalization, NACE classification, financial extraction, validation rules, and API endpoints:
+### Backend tests
 
-```bash
-python3.13 -m pytest tests/ -v
+From the project root:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pytest tests/ -v
 ```
 
-All 32 tests will pass:
-```
-tests/test_api.py ............ PASSED
-tests/test_classify.py ....... PASSED
-tests/test_financials.py ..... PASSED
-tests/test_imports.py ........ PASSED
-tests/test_normalize.py ...... PASSED
-tests/test_validate.py ....... PASSED
-================ 32 passed in ~5.84s ================
-```
+### Frontend production build
 
-Verify the frontend build bundle:
-```bash
+```powershell
 cd frontend
 npm run build
 ```
 
+### What should be tested?
+
+- Company information retrieval.
+- Financial extraction.
+- Currency normalization.
+- Industry classification.
+- Revenue ranking.
+- Data validation.
+- API endpoints.
+- Company search.
+- Financial charts.
+- Upload processing.
+- Frontend production build.
+
+Publish the actual test results after running the suite.
+
 ---
 
-## 📚 Technical Documentation
+## 11. Documentation
 
-Detailed documentation is available in the `docs/` folder:
-- [Data Research & Official API Findings](docs/data-research.md)
-- [Data Pipeline Architecture](docs/pipeline.md)
-- [Financial Extraction & NGAAP Standards](docs/financial-extraction.md)
-- [NACE Category Classification Methodology](docs/category-methodology.md)
-- [Data Quality & Validation Framework](docs/data-quality.md)
-- [System Architecture & Schema Design](docs/architecture.md)
-- [Final Assessment Report & Compliance Audit](docs/final-assessment-report.md)
+Additional technical information is available in the `docs/` folder:
+
+- `data-research.md` — Official API research.
+- `pipeline.md` — Data collection and processing.
+- `financial-extraction.md` — Financial field extraction.
+- `category-methodology.md` — Industry classification.
+- `data-quality.md` — Validation and data quality.
+- `architecture.md` — System design.
+- `final-assessment-report.md` — Project assessment.
 
 ---
 
-## ⚖️ License
-Assessment Project — Demonstrates official Brønnøysundregistrene open data usage in accordance with the Norwegian NLOD (Norsk lisens for offentlige data).
-#   B r - n n - y s u n d - C o m p a n y - L e a d e r b o a r d  
- 
+## 12. Data Quality and Transparency
+
+This project distinguishes between official source records, extracted values, normalized financial values, and calculated rankings.
+
+Every financial observation should retain its original reporting period, source, currency, unit, account scope, and validation status.
+
+The platform is an independent project using public data. It is not presented as an official BRREG service or as formally certified or endorsed by the Norwegian government.
+
+---
+
+## ⚖️ License and Attribution
+
+This project demonstrates the use of public Norwegian company information.
+
+Consult the applicable terms of the official data sources and the Norwegian Licence for Open Government Data (NLOD), where applicable.
+
+---
+
+**Making Norwegian company financial information easier to discover, compare, and understand.** 🇳🇴

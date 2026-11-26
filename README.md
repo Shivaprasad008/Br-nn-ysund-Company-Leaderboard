@@ -190,3 +190,5 @@ Detailed documentation is available in the `docs/` folder:
 
 ## ⚖️ License
 Assessment Project — Demonstrates official Brønnøysundregistrene open data usage in accordance with the Norwegian NLOD (Norsk lisens for offentlige data).
+#   B r - n n - y s u n d - C o m p a n y - L e a d e r b o a r d  
+ 
